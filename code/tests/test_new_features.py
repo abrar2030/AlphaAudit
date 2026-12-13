@@ -1,11 +1,11 @@
 import numpy as np
 import pandas as pd
+
 from alphaaudit import config
 from alphaaudit.backtest import stats, strategies
 from alphaaudit.models import black_litterman as bl
-from alphaaudit.models import dataset
+from alphaaudit.models import dataset, skill
 from alphaaudit.models import diagnostics as dg
-from alphaaudit.models import skill
 from tests.fixtures import make_forecasts
 
 

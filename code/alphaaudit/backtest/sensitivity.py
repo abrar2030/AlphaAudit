@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit import config
 from alphaaudit.backtest import strategies as st
 from alphaaudit.backtest.engine import (

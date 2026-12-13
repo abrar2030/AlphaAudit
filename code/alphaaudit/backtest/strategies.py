@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit import config
 from alphaaudit.models.black_litterman import (
     COLUMNS,

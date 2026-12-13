@@ -5,12 +5,13 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from alphaaudit import config
-from alphaaudit.reporting.findings import findings
-from alphaaudit.reporting.results import load_results
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.util import Inches, Pt
+
+from alphaaudit import config
+from alphaaudit.reporting.findings import findings
+from alphaaudit.reporting.results import load_results
 
 log = logging.getLogger(__name__)
 

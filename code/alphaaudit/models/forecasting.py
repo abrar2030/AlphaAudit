@@ -4,6 +4,8 @@ import logging
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
+
 from alphaaudit import config
 from alphaaudit.data.loader import month_end_dates
 from alphaaudit.data.store import load_features, load_panel
@@ -19,7 +21,6 @@ from alphaaudit.models.ensembles import calibrate_to_mean, stack_forecasts
 from alphaaudit.models.pooled import pooled_forecasts
 from alphaaudit.models.skill import evaluate, skill_by_period
 from alphaaudit.models.walk_forward import walk_forward_lstm, walk_forward_sklearn
-from joblib import Parallel, delayed
 
 log = logging.getLogger(__name__)
 

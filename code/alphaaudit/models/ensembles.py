@@ -4,8 +4,9 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from alphaaudit import config
 from scipy.optimize import nnls
+
+from alphaaudit import config
 
 CONVEX_PENALTY = 1e3
 

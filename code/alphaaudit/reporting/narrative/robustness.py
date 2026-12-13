@@ -3,6 +3,7 @@
 from typing import Any
 
 import pandas as pd
+
 from alphaaudit import config
 from alphaaudit.reporting.results import describe_diff, pair
 

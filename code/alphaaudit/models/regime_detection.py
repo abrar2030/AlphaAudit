@@ -5,10 +5,11 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from alphaaudit import config
-from alphaaudit.data.store import load_panel
 from hmmlearn.hmm import GaussianHMM
 from scipy.special import logsumexp
+
+from alphaaudit import config
+from alphaaudit.data.store import load_panel
 
 log = logging.getLogger(__name__)
 

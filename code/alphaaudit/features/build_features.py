@@ -4,6 +4,7 @@ import logging
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit import config
 from alphaaudit.data.loader import month_end_dates
 from alphaaudit.data.store import load_panel, load_regimes

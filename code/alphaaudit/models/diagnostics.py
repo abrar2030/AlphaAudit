@@ -5,6 +5,9 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
+from scipy.stats import spearmanr
+
 from alphaaudit import config
 from alphaaudit.data.loader import month_end_dates
 from alphaaudit.data.store import load_features, load_panel
@@ -19,8 +22,6 @@ from alphaaudit.models.dataset import (
 from alphaaudit.models.forecasting import load_forecasts
 from alphaaudit.models.skill import r2_oos
 from alphaaudit.models.walk_forward import walk_forward_lstm, walk_forward_sklearn
-from joblib import Parallel, delayed
-from scipy.stats import spearmanr
 
 log = logging.getLogger(__name__)
 

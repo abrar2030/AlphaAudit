@@ -9,6 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+
 from alphaaudit import config
 from alphaaudit.data.store import load_panel, load_regimes, load_returns
 

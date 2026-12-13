@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 import pandas as pd
+
 from alphaaudit import config
 from alphaaudit.backtest.engine import performance
 from alphaaudit.backtest.fingerprint import source_digest
