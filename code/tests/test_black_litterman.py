@@ -1,8 +1,7 @@
 import numpy as np
 import pandas as pd
-
-from kairos import config
-from kairos.models import black_litterman as bl
+from alphaaudit import config
+from alphaaudit.models import black_litterman as bl
 from tests.fixtures import make_forecasts
 
 

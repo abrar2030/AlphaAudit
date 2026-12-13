@@ -1,13 +1,13 @@
 # Build from the project root:
-#   docker build -f infrastructure/docker/Dockerfile -t kairos .
+#   docker build -f infrastructure/docker/Dockerfile -t alphaaudit .
 #   docker run --rm -v "$PWD/data:/app/data" -v "$PWD/results:/app/results" \
-#       -v "$PWD/reports:/app/reports" kairos all
+#       -v "$PWD/reports:/app/reports" alphaaudit all
 FROM python:3.12-slim
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    KAIROS_ROOT=/app
+    ALPHAAUDIT_ROOT=/app
 
 COPY infrastructure/requirements.txt infrastructure/requirements.txt
 RUN pip install --no-cache-dir -r infrastructure/requirements.txt

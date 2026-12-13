@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kairos"
+name = "alphaaudit"
 version = "0.1.0"
 description = "Regime-aware portfolio intelligence"
 readme = "README.md"
@@ -12,14 +12,14 @@ license = { file = "LICENSE" }
 dynamic = ["dependencies"]
 
 [project.scripts]
-kairos = "kairos.pipeline:main"
+alphaaudit = "alphaaudit.pipeline:main"
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["infrastructure/requirements.txt"] }
 
 [tool.setuptools.packages.find]
 where = ["code"]
-include = ["kairos*"]
+include = ["alphaaudit*"]
 
 [tool.pytest.ini_options]
 testpaths = ["code/tests"]
@@ -33,19 +33,19 @@ src = ["code"]
 extend-exclude = ["notebooks"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["kairos", "tests"]
+known-first-party = ["alphaaudit", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501", "B905"]
 
 [tool.ruff.lint.per-file-ignores]
-"code/kairos/**/models/lstm_numpy.py" = ["N803", "N806"]
+"code/alphaaudit/**/models/lstm_numpy.py" = ["N803", "N806"]
 
 [tool.mypy]
 python_version = "3.11"
 mypy_path = "code"
-packages = ["kairos"]
+packages = ["alphaaudit"]
 ignore_missing_imports = true
 warn_unused_ignores = true
 warn_redundant_casts = true

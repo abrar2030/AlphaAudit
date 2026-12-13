@@ -1,9 +1,8 @@
 import numpy as np
 import pandas as pd
 import pytest
-
-from kairos import config
-from kairos.data import loader
+from alphaaudit import config
+from alphaaudit.data import loader
 from tests.fixtures import make_panel, write_raw_cache
 
 

@@ -1,8 +1,7 @@
 import numpy as np
 import pandas as pd
-
-from kairos import config
-from kairos.backtest import engine, stats, strategies
+from alphaaudit import config
+from alphaaudit.backtest import engine, stats, strategies
 
 
 def toy_returns(n=10, seed=0):

@@ -3,13 +3,12 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-
-from kairos import config
-from kairos.backtest import engine, holdout
-from kairos.backtest import strategies as st
-from kairos.data import loader
-from kairos.models import black_litterman as bl
-from kairos.models import ensembles, pooled, skill, walk_forward
+from alphaaudit import config
+from alphaaudit.backtest import engine, holdout
+from alphaaudit.backtest import strategies as st
+from alphaaudit.data import loader
+from alphaaudit.models import black_litterman as bl
+from alphaaudit.models import ensembles, pooled, skill, walk_forward
 from tests.fixtures import make_forecasts, make_panel, write_raw_cache
 
 

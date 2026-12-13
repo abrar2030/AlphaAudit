@@ -1,8 +1,7 @@
 import numpy as np
 import pandas as pd
-
-from kairos import config
-from kairos.data import loader
+from alphaaudit import config
+from alphaaudit.data import loader
 
 LAUNCH = {
     "HYG": "2007-04-11",

@@ -1,6 +1,6 @@
-# Kairos: Regime-Aware Portfolio Intelligence
+# AlphaAudit: Testing Regime-Aware ML Allocation Against Simple Benchmarks
 
-Kairos is a regime-aware machine learning approach to portfolio allocation. It asks whether an allocation engine that detects market regimes, forecasts asset returns with an ensemble of models, and turns those forecasts into Black-Litterman views can improve risk-adjusted returns over classical allocation methods, and under which market conditions its advantage holds.
+AlphaAudit is a regime-aware machine learning approach to portfolio allocation. It asks whether an allocation engine that detects market regimes, forecasts asset returns with an ensemble of models, and turns those forecasts into Black-Litterman views can improve risk-adjusted returns over classical allocation methods, and under which market conditions its advantage holds.
 
 |                   |                                                                             |
 | ----------------- | --------------------------------------------------------------------------- |
@@ -13,7 +13,13 @@ Kairos is a regime-aware machine learning approach to portfolio allocation. It a
 
 ## Headline result
 
-The central hypothesis is not supported on this sample. No forecast has out-of-sample skill: the original stacked ensemble has a mean IC of -0.062, significantly negative for SPY and EFA, and a negative R2 against the historical mean on every asset. A repaired LSTM, pooled cross-asset models, a convex stacker and calibration toward the historical mean remove the harm (mean R2 -0.016 against -0.096 for the original stack) but do not produce a positive mean R2 in either the development or the holdout period. The Kairos portfolios do not beat static 60/40 or the market reference, and the same stress rule applied mechanically to 60/40 matches its Sharpe ratio and cuts its drawdown, so the useful part of Kairos is the regime-driven de-risking, not the forecasts. 0 of 44 Black-Litterman parameter settings reach the 60/40 Sharpe ratio, and Black-Litterman adds a significant gain over its own prior portfolio for 0 of 3 priors. When 2008 is included (crisis-inclusive window), the overlay's maximum drawdown is -16.6% against -29.5% for plain 60/40. The specification is frozen as of 2026-07-31 with 0 months realised since, so there is no confirmatory evidence yet.
+The central hypothesis is not supported on this sample.
+
+- No forecast has out-of-sample skill. The original stacked ensemble has a mean IC of -0.061, significantly negative for SPY and EFA, and a negative R2 against the historical mean on every asset.
+- The forecast repairs reduce the damage (mean R2 -0.016 against -0.096) but no forecast has a positive mean R2 before or after 2019.
+- The AlphaAudit portfolios do not beat static 60/40 or the market reference. 0 of 44 Black-Litterman settings reach the 60/40 Sharpe ratio, and 0 of 3 priors are significantly improved.
+- The mechanical stress rule leaves the 60/40 Sharpe ratio unchanged and cuts maximum drawdown (-16.6% against -29.5% when 2008 is included). Part of that cut may come from holding less risk on average; the `controls` stage tests this and has not yet been run on the real data.
+- The frozen specification has no realised months yet, so there is no confirmatory evidence.
 
 | Strategy             | Sharpe | Ann. return | Ann. vol | Max drawdown |
 | -------------------- | ------ | ----------- | -------- | ------------ |
@@ -24,7 +30,7 @@ The central hypothesis is not supported on this sample. No forecast has out-of-s
 | `Regime_60_40`       | 0.98   | 8.2%        | 6.9%     | -13.1%       |
 | `Market_Reference`   | 0.93   | 10.4%       | 9.7%     | -21.1%       |
 
-Figures come from the committed run on data through September 2026 with the package versions in `infrastructure/requirements.txt` (CI tests Python 3.11 and 3.12), and regenerate with `python scripts/run.py all`. Forecasts depend on the XGBoost version, so the pinned versions matter. The full discussion is in `reports/Kairos_Report.md`.
+Figures come from the committed run on data through September 2026 with the package versions in `infrastructure/requirements.txt` (CI tests Python 3.11 and 3.12), and regenerate with `python scripts/run.py all`. Forecasts depend on the XGBoost version, so the pinned versions matter. The full discussion is in `reports/AlphaAudit_Report.md`.
 
 ---
 
@@ -47,6 +53,18 @@ The first run downloads prices from Yahoo Finance and caches them in `data/raw/`
 
 ---
 
+## Adding new months
+
+The download stops at `END_DATE`, which defaults to 2026-09-30. The end is exclusive and an incomplete final month is dropped. To score months after the freeze, set it to the first day after the last month wanted:
+
+```
+ALPHAAUDIT_END_DATE=2026-12-01 python scripts/run.py all --refresh
+```
+
+`END_DATE` is not part of the specification hash, so extending the data does not break the freeze. The freeze date in `results/freeze.json` is the last decision date in the frozen sample; its following month is already in that sample.
+
+---
+
 ## Pipeline
 
 | #   | Stage         | What it does                                                       | Main output                                                        |
@@ -58,13 +76,14 @@ The first run downloads prices from Yahoo Finance and caches them in `data/raw/`
 | 5   | `diagnostics` | Re-fits models under alternative designs, tests the LSTM repair    | `ic_diagnostics*.csv`, `regime_return_link.csv`, `lstm_repair.csv` |
 | 6   | `shap`        | Explains the forecasts by regime                                   | `results/tables/shap_<asset>.csv`                                  |
 | 7   | `portfolio`   | Builds portfolios, backtests, tests significance, splits periods   | `results/tables/*.csv`                                             |
-| 8   | `sensitivity` | One-at-a-time parameter grid and the prior comparison              | `sensitivity.csv`, `prior_comparison.csv`                          |
-| 9   | `windows`     | Re-runs forecasts and backtest with a crisis-inclusive window      | `window_robustness.csv`, `window_significance.csv`                 |
-| 10  | `holdout`     | Freezes the specification and scores months added after the freeze | `holdout_status.csv`, `results/freeze.json`                        |
-| 11  | `figures`     | Draws the seventeen report figures                                 | `results/figures/*.png`                                            |
-| 12  | `report`      | Writes the report in Markdown and Word                             | `reports/Kairos_Report.md`                                         |
-| 13  | `deck`        | Builds the slide deck                                              | `reports/Kairos_Deck.pptx`                                         |
-| 14  | `notebooks`   | Writes and executes four results notebooks                         | `notebooks/*.ipynb`                                                |
+| 8   | `controls`    | Compares each overlay with a constant mix of equal average cash    | `exposure_control.csv`                                             |
+| 9   | `sensitivity` | One-at-a-time parameter grid and the prior comparison              | `sensitivity.csv`, `prior_comparison.csv`                          |
+| 10  | `windows`     | Re-runs forecasts and backtest with a crisis-inclusive window      | `window_robustness.csv`, `window_significance.csv`                 |
+| 11  | `holdout`     | Freezes the specification and scores months added after the freeze | `holdout_status.csv`, `results/freeze.json`                        |
+| 12  | `figures`     | Draws the seventeen report figures                                 | `results/figures/*.png`                                            |
+| 13  | `report`      | Writes the report in Markdown and Word                             | `reports/AlphaAudit_Report.md`                                     |
+| 14  | `deck`        | Builds the slide deck                                              | `reports/AlphaAudit_Deck.pptx`                                     |
+| 15  | `notebooks`   | Writes and executes four results notebooks                         | `notebooks/*.ipynb`                                                |
 
 The forecast, diagnostics, sensitivity and windows stages are the slow ones (a few minutes to about fifteen on one core). `python scripts/run.py all` takes roughly an hour on a single core.
 
@@ -90,7 +109,7 @@ Daily adjusted closes come from Yahoo Finance between 2003 and September 2026. N
 
 The prior weights are a hand-picked reference allocation, not an observed market-capitalisation series, and no observed series is bundled because none could be sourced for these exchange-traded funds without hand-picking new splits. Alternatives are tested in `prior_comparison.csv`: equal weight, trailing inverse volatility, and an observed prior. To use an observed prior, place `data/raw/prior_weights.csv` with a date index and one weight column per ticker (for example annual market-value weights from a published global market portfolio dataset); the comparison then adds it automatically. Each Black-Litterman portfolio is compared with the portfolio that holds its own prior, because a different prior is a different starting portfolio.
 
-`data/processed/data_manifest.csv` records the rows, date range and file hash of every cached series. A fresh download (`python scripts/run.py all --refresh`) can be compared against it. The data stage needs network access to Yahoo Finance for that, and later runs reuse the cache.
+`data/processed/data_manifest.csv` records the rows, date range and file hash of every cached series. The hashes identify the snapshot used for the committed run. Yahoo restates adjusted closes after dividends, so a fresh download is not expected to match them; keep a private copy of `data/raw/` to reproduce a run exactly. The data stage needs network access to Yahoo Finance for that, and later runs reuse the cache.
 
 `validate_panel` checks every run before any model sees the data.
 
@@ -172,7 +191,7 @@ The prior weights are a hand-picked reference allocation, not an observed market
 | `Regime_60_40`     | Static 60/40 with risky weights divided by the stress risk-aversion multiplier in stressed months, remainder in cash |
 | `Regime_Market`    | The same mechanical stress rule applied to the market reference                                                      |
 
-All benchmarks use the same eligible universe as the Kairos portfolios. The two regime overlays use no forecasts, so they isolate what the machine learning and Black-Litterman layers add beyond a defensive exposure cut.
+All benchmarks use the same eligible universe as the AlphaAudit portfolios. The two regime overlays use no forecasts, so they isolate what the machine learning and Black-Litterman layers add beyond a defensive exposure cut.
 
 ---
 
@@ -213,7 +232,7 @@ All benchmarks use the same eligible universe as the Kairos portfolios. The two 
 | `data/processed/`  | Validated panel, regimes, monthly features, forecasts, weights, returns |
 | `results/tables/`  | All metric tables as CSV                                                |
 | `results/figures/` | Seventeen report figures                                                |
-| `reports/`         | `Kairos_Report.md` and `.docx`, `Kairos_Deck.pptx`                      |
+| `reports/`         | `AlphaAudit_Report.md` and `.docx`, `AlphaAudit_Deck.pptx`              |
 | `notebooks/`       | Four executed notebooks that display the results tables and figures     |
 
 The report, deck and notebooks read the results files, so no number is typed by hand.
@@ -230,9 +249,9 @@ The report, deck and notebooks read the results files, so no number is typed by 
 ## Project layout
 
 ```
-Kairos/
+AlphaAudit/
   code/
-    kairos/            core package
+    alphaaudit/            core package
       config.py        parameters, seeds and paths
       pipeline.py      stage registry and command line logic
       logs.py          logging setup
@@ -251,22 +270,22 @@ Kairos/
   .github/workflows/   CI (GitHub requires this location)
   data/                raw price cache and processed intermediate files
   notebooks/           executed results notebooks
-  results/, reports/   generated by the pipeline (created on first run)
+  results/, reports/   generated by the pipeline (committed outputs included)
   pyproject.toml       packaging, pytest, ruff and mypy settings
 ```
 
-| Path                      | Responsibility                                                     |
-| ------------------------- | ------------------------------------------------------------------ |
-| `code/kairos/config.py`   | Parameters, seeds and paths (override the root with `KAIROS_ROOT`) |
-| `code/kairos/pipeline.py` | Stage registry; also runs as `python -m kairos <stage>`            |
-| `scripts/run.py`          | Command line entry point                                           |
-| `infrastructure/`         | `requirements.txt`, `requirements-dev.txt` and `docker/Dockerfile` |
+| Path                          | Responsibility                                                         |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `code/alphaaudit/config.py`   | Parameters, seeds and paths (override the root with `ALPHAAUDIT_ROOT`) |
+| `code/alphaaudit/pipeline.py` | Stage registry; also runs as `python -m alphaaudit <stage>`            |
+| `scripts/run.py`              | Command line entry point                                               |
+| `infrastructure/`             | `requirements.txt`, `requirements-dev.txt` and `docker/Dockerfile`     |
 
-To install the package in editable mode, run `pip install -e .` from the project root. This adds a `kairos` command that is equivalent to `python scripts/run.py`.
+To install the package in editable mode, run `pip install -e .` from the project root. This adds a `alphaaudit` command that is equivalent to `python scripts/run.py`.
 
 ## Code quality
 
-CI runs `ruff check .`, `ruff format --check code scripts`, `mypy` and the test suite. Install the tools with `pip install -r infrastructure/requirements-dev.txt`. Every function in the package has a short docstring and type hints, and a test enforces both. Run any stage with `--log-level DEBUG` for more detail. Run `scripts/check.sh` to reproduce the CI checks locally, or `scripts/check.sh --fix` to apply the lint and format fixes first. Import order follows ruff with `kairos` and `tests` as first-party, so editors that run their own import sorter should be pointed at the ruff settings in `pyproject.toml`.
+CI runs `ruff check .`, `ruff format --check code scripts`, `mypy` and the test suite. Install the tools with `pip install -r infrastructure/requirements-dev.txt`. Every function in the package has a short docstring and type hints, and a test enforces both. Run any stage with `--log-level DEBUG` for more detail. Run `scripts/check.sh` to reproduce the CI checks locally, or `scripts/check.sh --fix` to apply the lint and format fixes first. Import order follows ruff with `alphaaudit` and `tests` as first-party, so editors that run their own import sorter should be pointed at the ruff settings in `pyproject.toml`.
 
 The frozen specification is fingerprinted from the parsed code, so comments, docstrings, type hints and formatting changes do not alter it. Any change to the executable logic or to a parameter does. The evaluation window shift is passed to the forecasting stage as an argument, so no stage modifies global configuration.
 
@@ -274,7 +293,7 @@ The frozen specification is fingerprinted from the parsed code, so comments, doc
 
 ## Key parameters
 
-All parameters live in `code/kairos/config.py`, and the random seed is fixed at 690.
+All parameters live in `code/alphaaudit/config.py`, and the random seed is fixed at 690.
 
 | Parameter              | Value      | Meaning                                                       |
 | ---------------------- | ---------- | ------------------------------------------------------------- |
@@ -315,5 +334,6 @@ Run the suite from the project root with `python -m pytest -q` (pytest settings 
 | `test_robustness.py`      | Calibration, convex stacking, LSTM scale, pooled models, priors, freeze and holdout, period split, manifest |
 | `test_hygiene.py`         | No long dashes, emojis or patch-log comments in text files                                                  |
 | `test_black_litterman.py` | Black-Litterman algebra and optimiser                                                                       |
+| `test_controls.py`        | Constant exposure controls and end date handling in the hash                                                |
 | `test_backtest.py`        | Timing, accounting, bootstrap calibration                                                                   |
 | `test_pipeline.py`        | Full end-to-end run through report and deck                                                                 |

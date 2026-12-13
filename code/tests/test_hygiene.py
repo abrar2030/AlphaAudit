@@ -39,7 +39,7 @@ def test_no_patch_log_comments():
 
 
 def package_functions():
-    package = ROOT / "code" / "kairos"
+    package = ROOT / "code" / "alphaaudit"
     for path in package.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

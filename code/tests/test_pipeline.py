@@ -1,8 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-
-from kairos import config, pipeline
+from alphaaudit import config, pipeline
 from tests.fixtures import make_panel, write_raw_cache
 
 ASSETS = ["SPY", "EFA", "TLT", "IEF", "GLD"]
@@ -79,6 +78,8 @@ def test_full_chain_to_reports(staged):
         "Regime_Market",
     } <= set(out["summary"].index)
     assert set(out["deflated"]["Trials"]) == set(config.DSR_TRIALS)
+    controls = pipeline.run_stage("controls", staged)
+    assert {"Constant_60_40", "Constant_Market"} <= set(controls["Strategy"])
     sens = pipeline.run_stage("sensitivity", staged)
     assert len(sens) == 4 * 2 and sens["IsDefault"].sum() == 4
     priors = pd.read_csv(staged.tables / "prior_comparison.csv")
@@ -115,7 +116,7 @@ def test_full_chain_to_reports(staged):
     import shutil
 
     if shutil.which("pandoc"):
-        assert (staged.reports / "Kairos_Report.docx").exists()
+        assert (staged.reports / "AlphaAudit_Report.docx").exists()
 
 
 def test_no_look_ahead_in_regime_feature(staged):

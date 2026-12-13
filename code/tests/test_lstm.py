@@ -1,6 +1,5 @@
 import numpy as np
-
-from kairos.models.lstm_numpy import LSTMRegressor
+from alphaaudit.models.lstm_numpy import LSTMRegressor
 
 
 def test_gradients_match_finite_differences():

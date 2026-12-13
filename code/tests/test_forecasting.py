@@ -1,8 +1,7 @@
 import numpy as np
 import pandas as pd
-
-from kairos import config
-from kairos.models import dataset, ensembles, skill, walk_forward
+from alphaaudit import config
+from alphaaudit.models import dataset, ensembles, skill, walk_forward
 
 
 def test_targets_are_next_month_return():

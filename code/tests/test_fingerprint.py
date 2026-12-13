@@ -1,4 +1,4 @@
-from kairos.backtest.fingerprint import source_digest
+from alphaaudit.backtest.fingerprint import source_digest
 
 BASE = """
 import numpy as np
