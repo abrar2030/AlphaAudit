@@ -1,0 +1,15 @@
+{
+  "first_decision": "2008-01-31",
+  "last_decision": "2026-10-30",
+  "months": 226,
+  "strategies_tried": 9,
+  "spa_p_value": 0.6693326668332916,
+  "overfitting_probability": 0.7976190476190477,
+  "variants": {
+    "variants": 55,
+    "share_saving_drawdown": 0.9818181818181818,
+    "share_adding_sharpe": 0.9636363636363636,
+    "spa_p_value": 0.5918520369907523,
+    "overfitting_probability": 0.8690476190476191
+  }
+}

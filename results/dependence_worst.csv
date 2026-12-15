@@ -1,0 +1,8 @@
+strategy,without,drawdown_saved,p_value,survives
+hmm_overlay,Inflation bear market,0.09579162456164025,0.010362694300518135,False
+jump_overlay,Global financial crisis,-0.004677554207815349,0.2275132275132275,False
+trend_overlay,Global financial crisis,0.027165517708137465,0.10582010582010581,False
+volrule_overlay,Global financial crisis,0.03968092680476221,0.026455026455026454,False
+voltarget_trailing,Global financial crisis,0.05104839393810978,0.031746031746031744,False
+voltarget_ewma,Global financial crisis,0.05266811349208489,0.026455026455026454,False
+voltarget_har,Inflation bear market,0.07047989589945036,0.025906735751295335,False

@@ -1,0 +1,60 @@
+name: study
+
+on:
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: Download fresh prices before the study
+        type: boolean
+        default: false
+      power_seeds:
+        description: Trials per signal strength for the power study (0 to skip)
+        default: "20"
+      histories:
+        description: Alternate histories to simulate (0 to skip)
+        default: "0"
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: infrastructure/requirements*.txt
+      - run: pip install -r infrastructure/requirements.txt && pip install -e . --no-deps
+      - uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+      - name: study
+        run: |
+          args=()
+          if [ "${{ inputs.refresh }}" = "true" ]; then args+=(--refresh); fi
+          if [ "${{ inputs.power_seeds }}" = "0" ]; then
+            args+=(--skip-power)
+          else
+            args+=(--seeds "${{ inputs.power_seeds }}")
+          fi
+          if [ "${{ inputs.histories }}" = "0" ]; then
+            args+=(--skip-histories)
+          else
+            args+=(--histories "${{ inputs.histories }}")
+          fi
+          bash scripts/full_study.sh "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-results
+          path: results/
+          retention-days: 30

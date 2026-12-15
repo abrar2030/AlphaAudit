@@ -1,0 +1,60 @@
+# Pre-registered study specification. Changing anything here changes the frozen hash.
+
+[data]
+start = "2003-01-01"
+evaluation_start = "2008-01-01"
+assets = ["SPY", "EFA", "TLT", "IEF", "HYG", "GLD", "DBC", "BTC-USD", "ETH-USD"]
+
+[portfolio]
+base = { SPY = 0.6, IEF = 0.4 }
+stressed_exposure = 0.5
+cost_bps = 10
+cost_grid = [0, 10, 25, 50]
+
+[regimes]
+hmm_min_train_days = 504
+refit_days = 252
+jump_penalty = 50.0
+trend_months = 10
+vol_quantile = 0.8
+
+[risk]
+trailing_days = 63
+ewma_lambda = 0.94
+
+[forecasting]
+min_train_months = 60
+min_asset_months = 36
+refit_months = 6
+ridge_alpha = 10.0
+tilt = 0.5
+
+[inference]
+seed = 690
+draws = 4000
+block_months = 6
+min_shift_months = 12
+alpha = 0.05
+sharpe_tolerance = 0.10
+pbo_blocks = 10
+
+[frontier]
+accuracies = [0.0, 0.25, 0.5, 0.75, 1.0]
+simulations = 200
+
+[variants]
+trend_months = [6, 8, 10, 12]
+vol_quantile = [0.7, 0.8, 0.9]
+jump_penalty = [10.0, 50.0, 100.0]
+refit_days = [126, 252]
+stressed_exposure = [0.0, 0.25, 0.5, 0.75]
+trailing_days = [21, 63, 126]
+ewma_lambda = [0.90, 0.94, 0.97]
+
+[episodes]
+"Global financial crisis" = ["2008-01-31", "2009-02-28"]
+"Euro debt crisis" = ["2011-04-30", "2011-09-30"]
+"China slowdown" = ["2015-05-31", "2016-01-31"]
+"Late 2018 sell-off" = ["2018-09-30", "2018-11-30"]
+"Pandemic crash" = ["2020-01-31", "2020-02-29"]
+"Inflation bear market" = ["2021-12-31", "2022-09-30"]

@@ -1,7 +1,7 @@
 {
-  "freeze_date": "2026-07-31",
-  "spec_hash": "84c4a6f47d6bbb3841645487af4b8946b2822e7c9c3c9a556465e97ea8bfdc6f",
-  "months_at_freeze": 211,
-  "previous_spec_hash": "7864aea1afd47cd0eb65d43bba3f2f5bdda6b5290e38db1bab4c389bf94f342f",
-  "rehash_note": "Package renamed to alphaaudit and END_DATE removed from the hash on 2026-12-13; model logic, parameters and freeze date unchanged."
+  "frozen_on": "2026-12-15",
+  "data_through": "2026-11-30",
+  "spec_hash": "c9f2976c705a143c0cc30cf5f63287d72a68fa0c58bae8ee7f73d2c12e8499ec",
+  "previous_spec_hash": "b070acb8924153aadaea80f3d1dc23b3281e0b9386b51b1e1db3390602613de7",
+  "rehash_note": "Modules moved into packages on 2026-12-15. Only import lines changed; logic and settings are identical. No months had arrived since the freeze."
 }

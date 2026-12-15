@@ -1,53 +1,81 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphaaudit"
-version = "0.1.0"
-description = "Regime-aware portfolio intelligence"
+version = "1.0.0"
+description = "Test whether a strategy does more than hold less risk."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
-dynamic = ["dependencies"]
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["backtesting", "quantitative finance", "regime detection", "overfitting"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Intended Audience :: Science/Research",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "scipy>=1.13",
+    "scikit-learn>=1.5",
+    "hmmlearn>=0.3.2",
+    "matplotlib>=3.9",
+    "joblib>=1.4",
+    "yfinance>=1.7.0,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff==0.17.0",
+    "mypy==2.4.0",
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "build==1.6.1",
+    "twine==7.0.0",
+    "pip-audit==2.10.1",
+    "shellcheck-py==0.11.0.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/abrar2030/AlphaAudit"
+Issues = "https://github.com/abrar2030/AlphaAudit/issues"
 
 [project.scripts]
-alphaaudit = "alphaaudit.pipeline:main"
-
-[tool.setuptools.dynamic]
-dependencies = { file = ["infrastructure/requirements.txt"] }
+alphaaudit = "alphaaudit.cli.main:main"
 
 [tool.setuptools.packages.find]
 where = ["code"]
 include = ["alphaaudit*"]
 
-[tool.pytest.ini_options]
-testpaths = ["code/tests"]
-pythonpath = ["code"]
-addopts = "-p no:cacheprovider"
+[tool.setuptools.package-data]
+alphaaudit = ["py.typed", "configs/*.toml"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py311"
-src = ["code"]
-extend-exclude = ["notebooks"]
-
-[tool.ruff.lint.isort]
-known-first-party = ["alphaaudit", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["E501", "B905"]
-
-[tool.ruff.lint.per-file-ignores]
-"code/alphaaudit/**/models/lstm_numpy.py" = ["N803", "N806"]
+select = ["E", "F", "W", "I", "UP", "B"]
 
 [tool.mypy]
-python_version = "3.11"
-mypy_path = "code"
-packages = ["alphaaudit"]
+files = ["code/alphaaudit"]
 ignore_missing_imports = true
 warn_unused_ignores = true
-warn_redundant_casts = true
-check_untyped_defs = true
-no_implicit_optional = true
+
+[tool.pytest.ini_options]
+pythonpath = ["code"]
+testpaths = ["code/tests"]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["alphaaudit"]
+
+[tool.coverage.report]
+fail_under = 90
+skip_empty = true
+show_missing = true

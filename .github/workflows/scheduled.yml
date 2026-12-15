@@ -1,0 +1,42 @@
+name: scheduled
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  newest-dependencies:
+    name: tests against the newest dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install without pins
+        run: |
+          pip install numpy pandas scipy scikit-learn hmmlearn matplotlib joblib "yfinance>=1.7.0,<2" pytest pytest-cov
+          pip install -e . --no-deps
+      - run: pip list
+      - run: pytest -q
+
+  vulnerability-audit:
+    name: vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit -r infrastructure/requirements.txt --strict

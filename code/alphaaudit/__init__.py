@@ -1,3 +1,3 @@
-"""AlphaAudit: testing Regime-Aware ML Allocation Against Simple Benchmarks."""
+"""AlphaAudit: test whether a strategy does more than hold less risk."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

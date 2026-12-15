@@ -1,6 +1,5 @@
-"""Run the pipeline with python -m alphaaudit."""
+"""Run the command line interface with python -m alphaaudit."""
 
-from alphaaudit.pipeline import main
+from alphaaudit.cli.main import main
 
-if __name__ == "__main__":
-    main()
+main()

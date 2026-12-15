@@ -1,339 +1,420 @@
-# AlphaAudit: Testing Regime-Aware ML Allocation Against Simple Benchmarks
+# AlphaAudit
 
-AlphaAudit is a regime-aware machine learning approach to portfolio allocation. It asks whether an allocation engine that detects market regimes, forecasts asset returns with an ensemble of models, and turns those forecasts into Black-Litterman views can improve risk-adjusted returns over classical allocation methods, and under which market conditions its advantage holds.
+[![ci](https://github.com/abrar2030/AlphaAudit/actions/workflows/ci.yml/badge.svg)](https://github.com/abrar2030/AlphaAudit/actions/workflows/ci.yml)
+[![codeql](https://github.com/abrar2030/AlphaAudit/actions/workflows/codeql.yml/badge.svg)](https://github.com/abrar2030/AlphaAudit/actions/workflows/codeql.yml)
 
-|                   |                                                                             |
-| ----------------- | --------------------------------------------------------------------------- |
-| **Language**      | Python 3.11 or 3.12                                                         |
-| **Universe**      | 9 assets across equities, bonds, credit, gold, commodities and crypto       |
-| **Regime engine** | Walk-forward two-state Gaussian HMM                                         |
-| **Forecasters**   | XGBoost, Random Forest, Ridge, NumPy LSTM, equal and stacked ensembles      |
-| **Allocator**     | Black-Litterman with Ledoit-Wolf covariance and a cash asset                |
-| **Evaluation**    | Cost-aware monthly backtest, paired bootstrap, regime and sub-period splits |
+**Test whether a strategy does more than hold less risk.**
 
-## Headline result
+A strategy that shrinks drawdowns may simply hold more cash. AlphaAudit compares each strategy with a control that holds the same risk without the timing, shifts its exposure in time to see whether the dates mattered, checks it for look-ahead, and corrects for the number of things you tried. It ships with nine built-in strategies and audits your own.
 
-The central hypothesis is not supported on this sample.
+## At a glance
 
-- No forecast has out-of-sample skill. The original stacked ensemble has a mean IC of -0.061, significantly negative for SPY and EFA, and a negative R2 against the historical mean on every asset.
-- The forecast repairs reduce the damage (mean R2 -0.016 against -0.096) but no forecast has a positive mean R2 before or after 2019.
-- The AlphaAudit portfolios do not beat static 60/40 or the market reference. 0 of 44 Black-Litterman settings reach the 60/40 Sharpe ratio, and 0 of 3 priors are significantly improved.
-- The mechanical stress rule leaves the 60/40 Sharpe ratio unchanged and cuts maximum drawdown (-16.6% against -29.5% when 2008 is included). Part of that cut may come from holding less risk on average; the `controls` stage tests this and has not yet been run on the real data.
-- The frozen specification has no realised months yet, so there is no confirmatory evidence.
+| Capability          | What it answers                                                     | Where, under `code/alphaaudit/` |
+| ------------------- | ------------------------------------------------------------------- | ------------------------------- |
+| Matched control     | Is it better than holding the same average exposure?                | `audit/engine.py`               |
+| Circular shift test | Did the dates matter, or only the amount of cash?                   | `stats/timing.py`               |
+| Truncation test     | Do weights change when later data are deleted?                      | `audit/leakage.py`              |
+| Return attribution  | How much came from the average mix, timing, selection and costs?    | `audit/attribution.py`          |
+| Crisis removal      | Does the result survive deleting any single crisis?                 | `audit/dependence.py`           |
+| Multiple testing    | Would the best of many rules look this good by chance?              | `stats/multiple.py`             |
+| Skill frontier      | How accurate must a timer be before this data could tell?           | `research/frontier.py`          |
+| Specification curve | What happens across every reasonable parameter choice?              | `research/speccurve.py`         |
+| Alternate histories | Would it have worked in other plausible market paths?               | `research/histories.py`         |
+| Power study         | Could a real return signal of known size have been found?           | `research/power.py`             |
+| Freeze and holdout  | Does it still work on months that arrive after the method is fixed? | `pipeline/freeze.py`            |
 
-| Strategy             | Sharpe | Ann. return | Ann. vol | Max drawdown |
-| -------------------- | ------ | ----------- | -------- | ------------ |
-| `BL_ML_Regime`       | 0.80   | 7.3%        | 7.5%     | -16.1%       |
-| `BL_ML_Regime_IC`    | 0.86   | 7.4%        | 7.0%     | -13.1%       |
-| `BL_HistMean_Regime` | 0.89   | 8.0%        | 7.4%     | -15.3%       |
-| `Static_60_40`       | 0.98   | 10.4%       | 9.1%     | -20.5%       |
-| `Regime_60_40`       | 0.98   | 8.2%        | 6.9%     | -13.1%       |
-| `Market_Reference`   | 0.93   | 10.4%       | 9.7%     | -21.1%       |
+## Installation
 
-Figures come from the committed run on data through September 2026 with the package versions in `infrastructure/requirements.txt` (CI tests Python 3.11 and 3.12), and regenerate with `python scripts/run.py all`. Forecasts depend on the XGBoost version, so the pinned versions matter. The full discussion is in `reports/AlphaAudit_Report.md`.
+| Method                 | Command                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| From source            | `pip install -r infrastructure/requirements.txt && pip install -e .`                                                                                    |
+| With development tools | `pip install -r infrastructure/requirements-dev.txt && pip install -e .`                                                                                |
+| Docker                 | `docker build -f infrastructure/Dockerfile -t alphaaudit . && docker run --rm -v "$PWD/data:/app/data" -v "$PWD/results:/app/results" alphaaudit study` |
+| Check the install      | `alphaaudit --help` or `python -m alphaaudit --help`                                                                                                    |
 
----
+| Requirement            | Version                                                            |
+| ---------------------- | ------------------------------------------------------------------ |
+| Python                 | 3.11 or 3.12 (3.13 runs in CI as experimental)                     |
+| numpy, pandas, scipy   | 2.4.4, 3.0.2, 1.17.1 (pinned in `infrastructure/requirements.txt`) |
+| scikit-learn, hmmlearn | 1.8.0, 0.3.3                                                       |
+| matplotlib, joblib     | 3.10.8, 1.5.3                                                      |
+| yfinance               | 1.7.0 or newer, below 2                                            |
 
 ## Quick start
 
-```
-pip install -r infrastructure/requirements.txt
-python scripts/run.py all
-```
-
-The first run downloads prices from Yahoo Finance and caches them in `data/raw/`. Later runs reuse the cache. You can also place your own `Date,Close` CSV files there, named like `SPY.csv`, `BTC_USD.csv`, `VIX.csv` and `IRX.csv`. If Pandoc is installed, the report is also converted to Word. The notebooks are executed when `nbclient` and `ipykernel` are installed, so they ship with saved outputs.
-
-| Command                         | Purpose                                                    |
-| ------------------------------- | ---------------------------------------------------------- |
-| `python scripts/run.py all`     | Run every stage in order                                   |
-| `python scripts/run.py <stage>` | Run a single stage                                         |
-| `--refresh`                     | Download prices again instead of using the cache           |
-| `--assets SPY TLT`              | Restrict forecasting to the listed tickers                 |
-| `--jobs N`                      | Number of parallel workers for forecasting and diagnostics |
-
----
-
-## Adding new months
-
-The download stops at `END_DATE`, which defaults to 2026-09-30. The end is exclusive and an incomplete final month is dropped. To score months after the freeze, set it to the first day after the last month wanted:
-
-```
-ALPHAAUDIT_END_DATE=2026-12-01 python scripts/run.py all --refresh
+```bash
+alphaaudit data --refresh     # download prices into data/raw
+alphaaudit study              # audit the nine built-in strategies
+alphaaudit power              # could a real signal have been detected?
+alphaaudit histories          # rerun the rules on alternate histories
+alphaaudit study              # rebuild the report with those results included
+alphaaudit freeze             # record the method before new data arrive
 ```
 
-`END_DATE` is not part of the specification hash, so extending the data does not break the freeze. The freeze date in `results/freeze.json` is the last decision date in the frozen sample; its following month is already in that sample.
+The report is written to `results/report.html`, with a Markdown copy beside it.
 
----
+## Commands
 
-## Pipeline
+Global options go before the command name.
 
-| #   | Stage         | What it does                                                       | Main output                                                        |
-| --- | ------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| 1   | `data`        | Downloads (or reuses the cache), aligns, validates and hashes      | `data/processed/panel_daily.csv`, `data_manifest.csv`              |
-| 2   | `regimes`     | Fits the walk-forward HMM and the volatility rule                  | `data/processed/regimes_daily.csv`                                 |
-| 3   | `features`    | Builds causal monthly features                                     | `data/processed/features_monthly.csv`                              |
-| 4   | `forecast`    | Walk-forward forecasts, stacking, calibration and skill metrics    | `data/processed/forecasts_<asset>.csv`, `skill_by_period.csv`      |
-| 5   | `diagnostics` | Re-fits models under alternative designs, tests the LSTM repair    | `ic_diagnostics*.csv`, `regime_return_link.csv`, `lstm_repair.csv` |
-| 6   | `shap`        | Explains the forecasts by regime                                   | `results/tables/shap_<asset>.csv`                                  |
-| 7   | `portfolio`   | Builds portfolios, backtests, tests significance, splits periods   | `results/tables/*.csv`                                             |
-| 8   | `controls`    | Compares each overlay with a constant mix of equal average cash    | `exposure_control.csv`                                             |
-| 9   | `sensitivity` | One-at-a-time parameter grid and the prior comparison              | `sensitivity.csv`, `prior_comparison.csv`                          |
-| 10  | `windows`     | Re-runs forecasts and backtest with a crisis-inclusive window      | `window_robustness.csv`, `window_significance.csv`                 |
-| 11  | `holdout`     | Freezes the specification and scores months added after the freeze | `holdout_status.csv`, `results/freeze.json`                        |
-| 12  | `figures`     | Draws the seventeen report figures                                 | `results/figures/*.png`                                            |
-| 13  | `report`      | Writes the report in Markdown and Word                             | `reports/AlphaAudit_Report.md`                                     |
-| 14  | `deck`        | Builds the slide deck                                              | `reports/AlphaAudit_Deck.pptx`                                     |
-| 15  | `notebooks`   | Writes and executes four results notebooks                         | `notebooks/*.ipynb`                                                |
+| Command                | Purpose                                            | Options                                                        | Writes                                          |
+| ---------------------- | -------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------- |
+| `alphaaudit data`      | Download or check the price cache                  | `--refresh`, `--end YYYY-MM-DD` (exclusive)                    | `data/raw/*.csv`                                |
+| `alphaaudit study`     | Audit every built-in strategy and build the report | none                                                           | `results/`, report                              |
+| `alphaaudit audit`     | Audit your own strategy                            | `--weights FILE` or `--strategy module:function`, `--trials N` | `results/audit_<name>.csv`                      |
+| `alphaaudit power`     | Planted signal detection study                     | `--seeds N` (default 20), `--jobs N`                           | `results/power.csv`, `power_trials.csv`         |
+| `alphaaudit histories` | Rerun the rules on alternate histories             | `--count N` (default 50), `--jobs N`                           | `results/histories.csv`, `histories_trials.csv` |
+| `alphaaudit freeze`    | Record the specification hash and data cut-off     | none                                                           | `results/freeze.json`                           |
+| `alphaaudit holdout`   | Score months that arrived after the freeze         | none                                                           | `results/holdout.csv`                           |
 
-The forecast, diagnostics, sensitivity and windows stages are the slow ones (a few minutes to about fifteen on one core). `python scripts/run.py all` takes roughly an hour on a single core.
+| Global option | Default                    | Meaning                                               |
+| ------------- | -------------------------- | ----------------------------------------------------- |
+| `--spec PATH` | the installed `study.toml` | Specification file                                    |
+| `--raw PATH`  | `data/raw`                 | Price cache directory, relative to the current folder |
+| `--out PATH`  | `results`                  | Output directory, relative to the current folder      |
 
----
+## Built-in strategies
+
+All nine count as trials in every correction.
+
+| Name                 | Family   | Rule                                                                                                                                          | Control                             |
+| -------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `hmm_overlay`        | timing   | Two state Gaussian HMM on daily SPY return and 21 day volatility, refit yearly; cut exposure when the filtered stress probability exceeds 0.5 | Constant mix, same average exposure |
+| `jump_overlay`       | timing   | Statistical jump model that penalises frequent switches                                                                                       | Constant mix, same average exposure |
+| `trend_overlay`      | timing   | SPY month-end price below its 10 month average                                                                                                | Constant mix, same average exposure |
+| `volrule_overlay`    | timing   | 21 day volatility above its expanding 80th percentile                                                                                         | Constant mix, same average exposure |
+| `voltarget_trailing` | risk     | Scale the base portfolio to a target volatility using a 63 day variance                                                                       | Constant mix, same average exposure |
+| `voltarget_ewma`     | risk     | Same, with an exponentially weighted variance (lambda 0.94)                                                                                   | Constant mix, same average exposure |
+| `voltarget_har`      | risk     | Same, with a HAR regression on daily, weekly and monthly variance                                                                             | Constant mix, same average exposure |
+| `ml_ridge`           | forecast | Inverse volatility weights tilted by a pooled ridge forecast                                                                                  | `inverse_vol`                       |
+| `ml_gbm`             | forecast | Inverse volatility weights tilted by a gradient boosting forecast                                                                             | `inverse_vol`                       |
+
+| Benchmark      | Definition                                        |
+| -------------- | ------------------------------------------------- |
+| `static_60_40` | 60% SPY, 40% IEF, rebalanced monthly              |
+| `equal_weight` | Equal weights across assets with enough history   |
+| `inverse_vol`  | Weights proportional to inverse 63 day volatility |
+
+## Verdicts
+
+| Condition                                                                                                                      | Verdict                           |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| Weights change when later data are deleted                                                                                     | rejected: uses future data        |
+| Timing or risk rule, effect above zero, Holm adjusted p below alpha, Sharpe ratio no more than the tolerance below its control | protects beyond holding less      |
+| Timing or risk rule, effect above zero, not significant                                                                        | shallower drawdown, could be luck |
+| Timing or risk rule, effect not above zero                                                                                     | no better than holding less       |
+| Forecaster, Sharpe gain above zero, Holm adjusted p below alpha                                                                | beats its control                 |
+| Forecaster, Sharpe gain above zero, not significant                                                                            | ahead of control, could be luck   |
+| Forecaster, Sharpe gain not above zero                                                                                         | no better than control            |
+
+| Rule family     | Primary effect                             | Primary p-value      |
+| --------------- | ------------------------------------------ | -------------------- |
+| Timing and risk | Maximum drawdown saved against the control | Circular shift test  |
+| Forecast        | Sharpe ratio gained against the control    | Stationary bootstrap |
+
+The crisis removal check is reported beside the verdict and does not change it.
+
+## Statistical methods
+
+| Method                              | Used for                                                             | Implementation       |
+| ----------------------------------- | -------------------------------------------------------------------- | -------------------- |
+| Stationary bootstrap                | Intervals and p-values for Sharpe and drawdown differences           | `stats/bootstrap.py` |
+| Circular shift test                 | Whether the timing of exposure mattered                              | `stats/timing.py`    |
+| Holm correction                     | Adjusting p-values for nine strategies                               | `stats/multiple.py`  |
+| Deflated Sharpe ratio               | Sharpe ratio after allowing for the number of trials                 | `stats/multiple.py`  |
+| Superior predictive ability test    | Whether any strategy beats its control on mean return                | `stats/multiple.py`  |
+| Probability of backtest overfitting | Chance that the best in-sample rule ranks below median out of sample | `stats/multiple.py`  |
+| Truncation test                     | Look-ahead detection                                                 | `audit/leakage.py`   |
+
+| Method                              | Reference                                      |
+| ----------------------------------- | ---------------------------------------------- |
+| Stationary bootstrap                | Politis and Romano (1994)                      |
+| Holm correction                     | Holm (1979)                                    |
+| Deflated Sharpe ratio               | Bailey and Lopez de Prado (2014)               |
+| Probability of backtest overfitting | Bailey, Borwein, Lopez de Prado and Zhu (2017) |
+| Superior predictive ability         | Hansen (2005)                                  |
+| HAR volatility model                | Corsi (2009)                                   |
+| QLIKE loss                          | Patton (2011)                                  |
+| Statistical jump models             | Bemporad, Breschi, Piga and Boyd (2018)        |
+| Specification curve                 | Simonsohn, Simmons and Nelson (2020)           |
+
+The implementations are original and simplified. Read `docs/METHODOLOGY.md` before relying on them.
+
+## Audit your own strategy
+
+| Input           | Command                                                      | Look-ahead test                 |
+| --------------- | ------------------------------------------------------------ | ------------------------------- |
+| Weights file    | `alphaaudit audit --weights my_weights.csv --trials 20`      | Not possible from weights alone |
+| Python function | `alphaaudit audit --strategy mystrategy:momentum --trials 5` | Yes                             |
+
+`--trials` is the number of variants you tried before choosing this one. Your p-value is multiplied by it.
+
+| Weights file rule | Detail                                                    |
+| ----------------- | --------------------------------------------------------- |
+| Index             | First column is the date, parsed as a date                |
+| Columns           | One per asset, named as in `data.assets`                  |
+| Dates             | Month ends covering the whole audited range, with no gaps |
+| Cash              | Whatever is not allocated; rows should sum to at most 1   |
+| Timing            | Weights set on a date earn the following month's return   |
+
+| Function contract | Detail                                                                   |
+| ----------------- | ------------------------------------------------------------------------ |
+| Signature         | `function(panel, settings) -> DataFrame`                                 |
+| Input             | `panel` is the daily price panel, `settings` is the parsed specification |
+| Output            | Month-end weights, one column per asset                                  |
+| Causality         | A weight on date d may use only data up to d                             |
+
+```python
+# mystrategy.py
+import pandas as pd
+from alphaaudit.data.panel import month_ends
+
+
+def momentum(panel, settings):
+    prices = panel["SPY"].reindex(month_ends(panel.index))
+    signal = (prices > prices.shift(12)).astype(float)
+    return pd.DataFrame({"SPY": signal, "IEF": 1 - signal}).iloc[12:]
+```
+
+## What each audit reports
+
+| Item                                | Meaning                                                                     |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| Months                              | Number of monthly decisions audited                                         |
+| Sharpe, max drawdown, annual return | Strategy figures beside the control's                                       |
+| Adjusted p-value                    | Primary p-value after correcting for trials                                 |
+| Sharpe by cost                      | Sharpe ratio at each cost level in `cost_grid`                              |
+| Look-ahead                          | Largest weight change after deleting later data; zero for a causal strategy |
+
+## Configuration
+
+All settings live in `code/alphaaudit/configs/study.toml`, which is installed with the package. Changing any of them changes the freeze hash.
+
+| Section       | Key                   | Default                 | Meaning                                                       |
+| ------------- | --------------------- | ----------------------- | ------------------------------------------------------------- |
+| `data`        | `start`               | 2003-01-01              | First price date downloaded                                   |
+| `data`        | `evaluation_start`    | 2008-01-01              | First decision date evaluated                                 |
+| `data`        | `assets`              | nine tickers            | Universe: SPY, EFA, TLT, IEF, HYG, GLD, DBC, BTC-USD, ETH-USD |
+| `portfolio`   | `base`                | SPY 0.6, IEF 0.4        | Base portfolio for overlays and volatility targeting          |
+| `portfolio`   | `stressed_exposure`   | 0.5                     | Share of the base portfolio held when stressed                |
+| `portfolio`   | `cost_bps`            | 10                      | Cost per unit of turnover, in basis points                    |
+| `portfolio`   | `cost_grid`           | 0, 10, 25, 50           | Costs for the sensitivity table                               |
+| `regimes`     | `hmm_min_train_days`  | 504                     | Days of history before the first regime flag                  |
+| `regimes`     | `refit_days`          | 252                     | Days between model refits                                     |
+| `regimes`     | `jump_penalty`        | 50.0                    | Cost of switching regime in the jump model                    |
+| `regimes`     | `trend_months`        | 10                      | Moving average length for the trend rule                      |
+| `regimes`     | `vol_quantile`        | 0.8                     | Volatility quantile that triggers the volatility rule         |
+| `risk`        | `trailing_days`       | 63                      | Window of the trailing variance forecast                      |
+| `risk`        | `ewma_lambda`         | 0.94                    | Decay of the exponentially weighted variance                  |
+| `forecasting` | `min_train_months`    | 60                      | Months of history before the first forecast                   |
+| `forecasting` | `min_asset_months`    | 36                      | History an asset needs to be eligible                         |
+| `forecasting` | `refit_months`        | 6                       | Months between model refits                                   |
+| `forecasting` | `ridge_alpha`         | 10.0                    | Ridge penalty                                                 |
+| `forecasting` | `tilt`                | 0.5                     | Strength of the forecast tilt                                 |
+| `inference`   | `seed`                | 690                     | Random seed                                                   |
+| `inference`   | `draws`               | 4000                    | Bootstrap draws                                               |
+| `inference`   | `block_months`        | 6                       | Mean bootstrap block length                                   |
+| `inference`   | `min_shift_months`    | 12                      | Smallest shift in the circular shift test                     |
+| `inference`   | `alpha`               | 0.05                    | Significance level                                            |
+| `inference`   | `sharpe_tolerance`    | 0.10                    | Sharpe ratio a timing rule may lose and still pass            |
+| `inference`   | `pbo_blocks`          | 10                      | Blocks for the overfitting probability                        |
+| `frontier`    | `accuracies`          | 0 to 1 in steps of 0.25 | Timer accuracies simulated                                    |
+| `frontier`    | `simulations`         | 200                     | Simulated timers per accuracy                                 |
+| `variants`    | `trend_months`        | 6, 8, 10, 12            | Trend lengths in the specification curve                      |
+| `variants`    | `vol_quantile`        | 0.7, 0.8, 0.9           | Volatility thresholds in the curve                            |
+| `variants`    | `jump_penalty`        | 10, 50, 100             | Jump penalties in the curve                                   |
+| `variants`    | `refit_days`          | 126, 252                | HMM refit intervals in the curve                              |
+| `variants`    | `stressed_exposure`   | 0, 0.25, 0.5, 0.75      | Exposure levels in the curve                                  |
+| `variants`    | `trailing_days`       | 21, 63, 126             | Trailing windows in the curve                                 |
+| `variants`    | `ewma_lambda`         | 0.90, 0.94, 0.97        | Decay rates in the curve                                      |
+| `episodes`    | one entry per episode | six named episodes      | First and last decision date of each crisis                   |
+
+Use `--spec` to point at another file.
 
 ## Data
 
-Daily adjusted closes come from Yahoo Finance between 2003 and September 2026. Nothing is simulated.
+| Series                  | Ticker | Used for                                         |
+| ----------------------- | ------ | ------------------------------------------------ |
+| SPY                     | SPY    | Equity, base portfolio, regime signals           |
+| IEF                     | IEF    | Bond leg of the base portfolio                   |
+| EFA, TLT, HYG, GLD, DBC | same   | Extra assets for forecasters and benchmarks      |
+| BTC-USD, ETH-USD        | same   | Extra assets once they have 36 months of history |
+| VIX                     | ^VIX   | Forecast feature                                 |
+| Cash rate               | ^IRX   | 13 week bill yield, divided by 100               |
 
-| Ticker  | Role                                       | Prior weight |
-| ------- | ------------------------------------------ | ------------ |
-| SPY     | US large-cap equities                      | 42%          |
-| EFA     | International developed equities           | 12%          |
-| IEF     | Intermediate US Treasuries                 | 15%          |
-| TLT     | Long US Treasuries                         | 10%          |
-| GLD     | Gold                                       | 8%           |
-| DBC     | Broad commodities                          | 5%           |
-| HYG     | High-yield credit                          | 5%           |
-| BTC-USD | Bitcoin                                    | 2%           |
-| ETH-USD | Ethereum                                   | 1%           |
-| ^VIX    | Volatility input for regimes and features  | n/a          |
-| ^IRX    | 13-week T-bill, used as the risk-free rate | n/a          |
-
-The prior weights are a hand-picked reference allocation, not an observed market-capitalisation series, and no observed series is bundled because none could be sourced for these exchange-traded funds without hand-picking new splits. Alternatives are tested in `prior_comparison.csv`: equal weight, trailing inverse volatility, and an observed prior. To use an observed prior, place `data/raw/prior_weights.csv` with a date index and one weight column per ticker (for example annual market-value weights from a published global market portfolio dataset); the comparison then adds it automatically. Each Black-Litterman portfolio is compared with the portfolio that holds its own prior, because a different prior is a different starting portfolio.
-
-`data/processed/data_manifest.csv` records the rows, date range and file hash of every cached series. The hashes identify the snapshot used for the committed run. Yahoo restates adjusted closes after dividends, so a fresh download is not expected to match them; keep a private copy of `data/raw/` to reproduce a run exactly. The data stage needs network access to Yahoo Finance for that, and later runs reuse the cache.
-
-`validate_panel` checks every run before any model sees the data.
-
-| Check                   | Purpose                                                                      |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| History length          | Required series must cover at least 8 years                                  |
-| Gaps                    | No more than 2% missing values after a series starts                         |
-| Daily moves             | Rejects moves above 60% (80% for crypto) as data errors                      |
-| Cross-asset correlation | Floors on SPY/EFA, TLT/IEF and SPY/HYG detect substitute or corrupted series |
-
----
-
-## Method
-
-### Regimes
-
-| Item        | Setting                                            |
-| ----------- | -------------------------------------------------- |
-| Model       | Two-state Gaussian HMM                             |
-| Inputs      | SPY daily return, 21-day realised volatility, VIX  |
-| Refit       | Once a year on past data only                      |
-| Daily state | Forward filter, so no label uses later information |
-| Stress flag | Filtered stress probability above 0.5              |
-| Comparison  | Rolling 80th-percentile volatility rule            |
-
-### Forecasting
-
-| Item          | Setting                                                                                                                                                                           |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Target        | Next-month log return per asset                                                                                                                                                   |
-| Features      | About 20 causal technical, volatility, momentum, drawdown and beta features per asset, plus VIX level, change and z-score, and the regime signals                                 |
-| Single models | XGBoost, Random Forest and Ridge per asset, NumPy LSTM, and two pooled cross-asset models (ridge, XGBoost) trained on deviations from each asset's expanding mean                 |
-| LSTM          | One layer, 12 hidden units, 12-month sequences, refit every 6 months, training target scaled by its training mean and standard deviation                                          |
-| Baseline      | Expanding historical mean                                                                                                                                                         |
-| Ensembles     | Equal weight and non-negative stack of the original four models (`ensemble_stacked`), and a convex stack of all candidates including the historical mean (`stack_all`)            |
-| Calibration   | `ensemble_final` shrinks `stack_all` toward the historical mean by the trailing 36-month slope of realised on predicted deviations, clipped to 0 to 1, zero until 24 months exist |
-| Validation    | Expanding walk-forward after a 48-month initial training window; every forecast column is empty until that window ends                                                            |
-| Skill metrics | Information coefficient, hit rate against the always-up baseline, out-of-sample R2 against the historical mean, and forecast dispersion, by period                                |
-
-### Forecast diagnostics
-
-| Item        | Setting                                                                                                                           |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Models      | XGBoost, Random Forest and Ridge, pooled by equal weight; the LSTM is also re-run without target scaling                          |
-| Designs     | As specified, no regime features, no stress features (regime and VIX), 72-month initial window, no regime features with 72 months |
-| Comparison  | Dates common to all designs, so differences are not driven by sample length                                                       |
-| Regime link | Rank correlation of the stress probability with next-month return, inside and after the initial window                            |
-| Status      | Exploratory. Uses the same sample as the main test, so no design is adopted into the main pipeline                                |
-
-### Portfolio construction
-
-| Item             | Setting                                                                                 |
-| ---------------- | --------------------------------------------------------------------------------------- |
-| Prior            | Reference weights by default; equal, inverse-volatility and observed priors are options |
-| Views            | Calibrated forecasts (`ensemble_final`) as absolute views                               |
-| View uncertainty | Trailing forecast error variance                                                        |
-| Covariance       | Ledoit-Wolf shrinkage on a 60-month window                                              |
-| Cash             | Optimiser may hold cash, so higher risk aversion lowers exposure                        |
-| Position cap     | 35% per asset                                                                           |
-| Stress response  | Risk aversion multiplied by 1.8 and view uncertainty by 2.5                             |
-
-| Variant              | Description                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| `BL_ML_Regime`       | Black-Litterman with regime scaling                                                   |
-| `BL_ML_Regime_IC`    | Regime scaling plus views scaled by each asset's trailing IC                          |
-| `BL_ML_NoRegime`     | Same engine without regime scaling, used as the ablation                              |
-| `BL_ML_Raw_Regime`   | Regime scaling with the original uncalibrated stacked forecasts as views              |
-| `BL_HistMean_Regime` | Regime scaling with expanding historical-mean views instead of machine learning views |
-
-### Benchmarks
-
-| Benchmark          | Description                                                                                                          |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `Market_Reference` | Reference market weights                                                                                             |
-| `Equal_Weight`     | Equal weight across the eligible universe                                                                            |
-| `Static_60_40`     | 60% SPY and 40% IEF                                                                                                  |
-| `Inverse_Vol`      | Weights proportional to inverse 36-month volatility                                                                  |
-| `MeanVariance_LW`  | Mean-variance optimisation with Ledoit-Wolf covariance                                                               |
-| `Regime_60_40`     | Static 60/40 with risky weights divided by the stress risk-aversion multiplier in stressed months, remainder in cash |
-| `Regime_Market`    | The same mechanical stress rule applied to the market reference                                                      |
-
-All benchmarks use the same eligible universe as the AlphaAudit portfolios. The two regime overlays use no forecasts, so they isolate what the machine learning and Black-Litterman layers add beyond a defensive exposure cut.
-
----
-
-## Evaluation
-
-| Component         | Detail                                                                                                                 |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Rebalancing       | Monthly, with weight drift between rebalances                                                                          |
-| Transaction costs | 10 bps on traded notional, with a 0, 10, 25 and 50 bps grid                                                            |
-| Cash return       | T-bill rate                                                                                                            |
-| Sharpe ratio      | Measured on excess returns over the T-bill rate                                                                        |
-| Significance      | Paired stationary bootstrap of the Sharpe difference, centred on the null, 4,000 draws with 6-month blocks             |
-| Regime split      | Calm and stressed decision months reported separately                                                                  |
-| Sub-period check  | Sharpe ratio in each half of the sample                                                                                |
-| Deflated Sharpe   | Probability the Sharpe ratio is positive after allowing for 5 and 10 trials (tests against zero, not against 60/40)    |
-| Period split      | Performance and paired Sharpe tests before and from 2019                                                               |
-| Crisis window     | Forecasts start after a 24-month initial period, which adds 2008 to the backtest                                       |
-| Frozen holdout    | Freeze date and specification hash stored in `results/freeze.json`; months realised later are scored without re-tuning |
-| Sensitivity       | One-at-a-time grid over `tau`, `base_delta`, the stress multipliers, the position cap and three priors                 |
-
-| Metric        | Definition                                       |
-| ------------- | ------------------------------------------------ |
-| `AnnReturn`   | Annualised net return                            |
-| `AnnVol`      | Annualised volatility                            |
-| `Sharpe`      | Annualised excess-return Sharpe ratio            |
-| `Sortino`     | Excess return over downside deviation            |
-| `MaxDrawdown` | Largest peak-to-trough loss                      |
-| `Calmar`      | Annualised return over absolute maximum drawdown |
-| `CVaR5`       | Average of the worst 5% of monthly returns       |
-| `AnnTurnover` | Average monthly turnover times 12                |
-
----
+| Data rule     | Behaviour                                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| Prices        | Adjusted closes from Yahoo Finance, cached one file per ticker                                              |
+| Gaps          | Forward filled for up to five business days                                                                 |
+| Partial month | The current month is dropped until it is complete                                                           |
+| Validation    | Daily moves above 60% (80% for crypto) or under three years of data raise an error                          |
+| Restatements  | Yahoo restates adjusted closes after dividends, so a fresh download can differ slightly from an earlier one |
 
 ## Outputs
 
-| Path               | Content                                                                 |
-| ------------------ | ----------------------------------------------------------------------- |
-| `data/processed/`  | Validated panel, regimes, monthly features, forecasts, weights, returns |
-| `results/tables/`  | All metric tables as CSV                                                |
-| `results/figures/` | Seventeen report figures                                                |
-| `reports/`         | `AlphaAudit_Report.md` and `.docx`, `AlphaAudit_Deck.pptx`              |
-| `notebooks/`       | Four executed notebooks that display the results tables and figures     |
+| File                                                                         | Content                                                        |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `report.html`                                                                | Self-contained report with figures                             |
+| `report.md`                                                                  | Same report in Markdown, with image files beside it            |
+| `results.csv`                                                                | One row per strategy with metrics, p-values and verdict        |
+| `returns.csv`                                                                | Monthly net returns of every strategy and benchmark            |
+| `attribution.csv`                                                            | Annual contribution of static mix, timing, selection and costs |
+| `episodes.csv`                                                               | Return of each strategy and control in each crisis             |
+| `dependence.csv`, `dependence_worst.csv`                                     | Crisis removal results and the worst removal per rule          |
+| `frontier.csv`                                                               | Pass rate against timer accuracy                               |
+| `variants.csv`                                                               | Specification curve effects                                    |
+| `forecast_skill.csv`, `volatility_skill.csv`                                 | Forecast R2 and rank IC, volatility QLIKE                      |
+| `summary.json`                                                               | Dates, counts, SPA p-value and overfitting probability         |
+| `power.csv`, `power_trials.csv`                                              | Planted signal detection rates and every trial                 |
+| `histories.csv`, `histories_trials.csv`                                      | Alternate history results and every trial                      |
+| `freeze.json`, `holdout.csv`                                                 | Freeze record and scores of months after it                    |
+| `effects.png`, `drawdowns.png`, `frontier.png`, `speccurve.png`, `power.png` | Report figures                                                 |
 
-The report, deck and notebooks read the results files, so no number is typed by hand.
+## Freeze and holdout
 
-| Notebook                        | Focus                                                               |
-| ------------------------------- | ------------------------------------------------------------------- |
-| `01_data_and_regimes`           | Data quality, regime validation, regime timeline                    |
-| `02_forecasting`                | Information coefficients and SHAP importance                        |
-| `03_portfolio_and_backtest`     | Performance, significance, regime and cost tables                   |
-| `04_diagnostics_and_robustness` | Regime link, IC diagnostics, deflated Sharpe, overlays, sensitivity |
+| Step       | Command                     | Effect                                                                                                         |
+| ---------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1. Freeze  | `alphaaudit freeze`         | Writes the data cut-off and a hash of the specification and method code. An existing record is never replaced. |
+| 2. Wait    |                             | New months arrive                                                                                              |
+| 3. Refresh | `alphaaudit data --refresh` | Downloads newer prices                                                                                         |
+| 4. Score   | `alphaaudit holdout`        | Reports total returns after the cut-off and whether the hash still matches                                     |
 
----
+| Hash covers                                                                  | Hash ignores                                                   |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| The specification file                                                       | Reports, figures, the command line interface                   |
+| `signals/`, `stats/`, `audit/`                                               | `research/`, `data/synthetic.py`                               |
+| `core/backtest.py`, `core/metrics.py`, `core/strategies.py`, `data/panel.py` | `core/config.py`, `pipeline/`, `cli/`, tests and documentation |
+
+Line endings are normalised, so the hash is the same on Windows and Linux.
 
 ## Project layout
 
-```
-AlphaAudit/
-  code/
-    alphaaudit/            core package
-      config.py        parameters, seeds and paths
-      pipeline.py      stage registry and command line logic
-      logs.py          logging setup
-      data/            download, panel build, validation, CSV readers
-      features/        causal feature engineering
-      models/          regimes, dataset helpers, walk-forward fitting, ensembles,
-                       skill metrics, forecasting stage, diagnostics, LSTM, SHAP,
-                       Black-Litterman
-      backtest/        strategies, engine, bootstrap test, sensitivity, windows,
-                       holdout record and source fingerprint
-      reporting/       figures, deck, notebooks, results loading, findings,
-                       narrative paragraphs, report sections and static text
-    tests/             unit and end-to-end tests
-  scripts/             command line entry points (run.py)
-  infrastructure/      pinned requirements and Docker build
-  .github/workflows/   CI (GitHub requires this location)
-  data/                raw price cache and processed intermediate files
-  notebooks/           executed results notebooks
-  results/, reports/   generated by the pipeline (committed outputs included)
-  pyproject.toml       packaging, pytest, ruff and mypy settings
-```
+Only the README, licence and packaging file sit at the top level, apart from hidden tool files (`.gitignore`, `.gitattributes`, `.editorconfig`) that must live there.
 
-| Path                          | Responsibility                                                         |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `code/alphaaudit/config.py`   | Parameters, seeds and paths (override the root with `ALPHAAUDIT_ROOT`) |
-| `code/alphaaudit/pipeline.py` | Stage registry; also runs as `python -m alphaaudit <stage>`            |
-| `scripts/run.py`              | Command line entry point                                               |
-| `infrastructure/`             | `requirements.txt`, `requirements-dev.txt` and `docker/Dockerfile`     |
+| Path                                     | Content                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `README.md`, `LICENSE`, `pyproject.toml` | Overview, licence, package metadata and tool settings                                    |
+| `code/alphaaudit/`                       | The Python package; its top level holds only `__init__.py`, `__main__.py` and `py.typed` |
+| `code/alphaaudit/core/`                  | Backtest engine, metrics, settings loader, strategy library                              |
+| `code/alphaaudit/configs/study.toml`     | The pre-registered specification                                                         |
+| `code/alphaaudit/data/`                  | Download, cache, validation, synthetic panels                                            |
+| `code/alphaaudit/signals/`               | Regime, volatility and return signals                                                    |
+| `code/alphaaudit/audit/`                 | Control, leakage, attribution, episodes, crisis removal                                  |
+| `code/alphaaudit/stats/`                 | Bootstrap, timing test, multiple testing                                                 |
+| `code/alphaaudit/research/`              | Frontier, specification curve, histories, power                                          |
+| `code/alphaaudit/pipeline/`              | Study, freeze record, report                                                             |
+| `code/alphaaudit/cli/`                   | Command line interface                                                                   |
+| `code/tests/`                            | Unit and end-to-end tests                                                                |
+| `scripts/`                               | Setup, checks, full study, holdout update, verification, Docker, release, cleanup        |
+| `docs/`                                  | Protocol, methodology, contributing guide, security policy                               |
+| `infrastructure/`                        | Dockerfile, Makefile, pinned requirements, pre-commit config                             |
+| `data/raw/`                              | Price cache                                                                              |
+| `results/`                               | Study output                                                                             |
+| `.github/`                               | Workflows, Dependabot, issue and pull request templates                                  |
 
-To install the package in editable mode, run `pip install -e .` from the project root. This adds a `alphaaudit` command that is equivalent to `python scripts/run.py`.
+## Scripts
 
-## Code quality
+Run from the repository root with bash (Linux, macOS, WSL or Git Bash). Each script accepts `--help`.
 
-CI runs `ruff check .`, `ruff format --check code scripts`, `mypy` and the test suite. Install the tools with `pip install -r infrastructure/requirements-dev.txt`. Every function in the package has a short docstring and type hints, and a test enforces both. Run any stage with `--log-level DEBUG` for more detail. Run `scripts/check.sh` to reproduce the CI checks locally, or `scripts/check.sh --fix` to apply the lint and format fixes first. Import order follows ruff with `alphaaudit` and `tests` as first-party, so editors that run their own import sorter should be pointed at the ruff settings in `pyproject.toml`.
+| Script                      | Purpose                                                        | Options                                                                                   |
+| --------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `scripts/setup.sh`          | Create `.venv` and install the package                         | `--dev`, `--venv PATH`                                                                    |
+| `scripts/check.sh`          | Run lint, format check, types, tests with coverage, as CI does | `--fast`, `--build`                                                                       |
+| `scripts/full_study.sh`     | Prices, power study, alternate histories, study and report     | `--refresh`, `--seeds N`, `--histories N`, `--jobs N`, `--skip-power`, `--skip-histories` |
+| `scripts/update_holdout.sh` | Download newer prices and score months after the freeze        | `--end DATE`, `--freeze`                                                                  |
+| `scripts/verify_results.sh` | Rerun the study and compare it with `results/`                 | `--tolerance X`                                                                           |
+| `scripts/docker_run.sh`     | Run any command inside the Docker image                        | `--rebuild`                                                                               |
+| `scripts/release.sh`        | Check a release and create its tag without pushing             | `VERSION`, `--dry-run`                                                                    |
+| `scripts/clean.sh`          | Remove caches and build output                                 | `--results`, `--venv`                                                                     |
+| `scripts/_common.sh`        | Shared helpers, sourced by the others                          | not run directly                                                                          |
 
-The frozen specification is fingerprinted from the parsed code, so comments, docstrings, type hints and formatting changes do not alter it. Any change to the executable logic or to a parameter does. The evaluation window shift is passed to the forecasting stage as an argument, so no stage modifies global configuration.
+| Safety rule       | Behaviour                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Downloaded prices | `clean.sh` never deletes `data/raw`                                                                                |
+| Freeze record     | `clean.sh --results` keeps `results/freeze.json`; `update_holdout.sh` never replaces an existing one               |
+| Releases          | `release.sh` refuses a dirty tree, a version mismatch, an existing tag or a missing git identity, and never pushes |
+| Exit status       | Every script stops at the first error and returns non-zero                                                         |
 
----
+## Development
 
-## Key parameters
+Run these from the repository root.
 
-All parameters live in `code/alphaaudit/config.py`, and the random seed is fixed at 690.
+| Task                            | Command                                                               |
+| ------------------------------- | --------------------------------------------------------------------- |
+| Install with tools              | `scripts/setup.sh --dev` or `make -f infrastructure/Makefile install` |
+| All checks CI runs              | `scripts/check.sh --build`                                            |
+| Quick check                     | `scripts/check.sh --fast`                                             |
+| Lint and format check           | `make -f infrastructure/Makefile lint`                                |
+| Apply formatting and safe fixes | `make -f infrastructure/Makefile format`                              |
+| Type check                      | `make -f infrastructure/Makefile typecheck`                           |
+| Tests with coverage (floor 90%) | `make -f infrastructure/Makefile cov`                                 |
+| Install git hooks               | `pre-commit install -c infrastructure/pre-commit-config.yaml`         |
 
-| Parameter              | Value      | Meaning                                                       |
-| ---------------------- | ---------- | ------------------------------------------------------------- |
-| `INITIAL_TRAIN_MONTHS` | 48         | Months used only for initial training                         |
-| `HMM_REFIT_EVERY`      | 252        | Trading days between HMM refits                               |
-| `STRESS_THRESHOLD`     | 0.5        | Probability cutoff for the stressed regime                    |
-| `STACK_WINDOW`         | 24         | Months used to fit stacking weights                           |
-| `TAU`                  | 0.05       | Black-Litterman prior uncertainty                             |
-| `BASE_DELTA`           | 2.5        | Baseline risk aversion                                        |
-| `STRESSED_DELTA_MULT`  | 1.8        | Risk aversion multiplier in stress                            |
-| `STRESSED_OMEGA_MULT`  | 2.5        | View uncertainty multiplier in stress                         |
-| `MAX_WEIGHT`           | 0.35       | Per-asset position cap                                        |
-| `COV_WINDOW`           | 60         | Months in the covariance estimate                             |
-| `COST_BPS`             | 10         | Base transaction cost                                         |
-| `DIAG_INITIAL_TRAIN`   | 72         | Initial window in the longer-window diagnostic                |
-| `DSR_TRIALS`           | 5, 10      | Trial counts used for the deflated Sharpe ratio               |
-| `CALIBRATION_WINDOW`   | 36         | Months used to calibrate forecasts toward the historical mean |
-| `HOLDOUT_START`        | 2019-01-01 | Start of the later period in the period split                 |
-| `CRISIS_INITIAL_TRAIN` | 24         | Initial training months in the crisis-inclusive window        |
-| `SENSITIVITY_GRID`     | see file   | Parameter values in the sensitivity runs                      |
+## Continuous integration
 
-Dependencies are pinned in `infrastructure/requirements.txt`.
+| Workflow        | Trigger                    | What it does                                                                                                                                        |
+| --------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`        | Push, pull request, manual | Lint, shellcheck and types, tests on Linux, Windows and macOS, coverage floor, package build and install check, Docker build, one required gate job |
+| `codeql.yml`    | Push, pull request, weekly | Static security analysis                                                                                                                            |
+| `scheduled.yml` | Weekly, manual             | Tests against the newest dependencies, vulnerability audit of pinned requirements                                                                   |
+| `study.yml`     | Manual                     | Runs `scripts/full_study.sh` and uploads the results                                                                                                |
+| `release.yml`   | Tag `v*`                   | Verifies the tag matches the version, builds, creates a GitHub release, optionally publishes to PyPI                                                |
+| Dependabot      | Weekly                     | Updates GitHub Actions and Python dependencies                                                                                                      |
 
----
+| Test matrix entry    | Status                  |
+| -------------------- | ----------------------- |
+| Ubuntu, Python 3.11  | Required                |
+| Ubuntu, Python 3.12  | Required, with coverage |
+| Windows, Python 3.12 | Required                |
+| macOS, Python 3.12   | Required                |
+| Ubuntu, Python 3.13  | Experimental, may fail  |
 
-## Tests
+## Troubleshooting
 
-Run the suite from the project root with `python -m pytest -q` (pytest settings are in `pyproject.toml`). Tests live in `code/tests/` and use a factor-model fixture panel from `code/tests/fixtures.py`, never the real results.
+| Symptom                                                                             | Likely cause                                              | Fix                                                                                                 |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `could not download SPY from Yahoo Finance: 'NoneType' object is not subscriptable` | Yahoo returned an error response or is rate limiting      | Delete `~/.cache/py-yfinance`, wait a few minutes, retry; upgrade yfinance within the allowed range |
+| `weights lack N dates`                                                              | Your weights file skips month ends                        | Provide every month end between its first and last date                                             |
+| `unknown assets in weights`                                                         | A column name is not in `data.assets`                     | Rename the column or add the asset to the specification                                             |
+| `holds an asset on a date without a price`                                          | Weights are non-zero before the asset has data            | Set the weight to zero until the asset trades                                                       |
+| `spec_unchanged` is false                                                           | The specification or method code changed after the freeze | Revert the change, or treat the holdout as a new study                                              |
+| `no freeze record`                                                                  | `alphaaudit freeze` has not been run                      | Run it before `holdout`                                                                             |
+| `daily move ... check the data`                                                     | A cached series is corrupted                              | Delete that file in `data/raw` and run `alphaaudit data --refresh`                                  |
+| `at least three years of daily data are needed`                                     | The cache is truncated                                    | Run `alphaaudit data --refresh`                                                                     |
+| Command not found on Windows                                                        | Scripts folder is not on the path                         | Use `python -m alphaaudit`                                                                          |
+| Numbers differ slightly after refreshing data                                       | Yahoo restated adjusted closes                            | Keep a private copy of `data/raw` to reproduce a run exactly                                        |
 
-| Test file                 | Coverage                                                                                                    |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `test_data.py`            | Panel building and validation rules                                                                         |
-| `test_features.py`        | Causality of features                                                                                       |
-| `test_regime.py`          | Causality and behaviour of regime detection                                                                 |
-| `test_lstm.py`            | Gradient correctness of the NumPy LSTM                                                                      |
-| `test_forecasting.py`     | Walk-forward forecasting and stacking                                                                       |
-| `test_new_features.py`    | Deflated Sharpe, overlay, parameters, R2 and hit-rate metrics, diagnostics                                  |
-| `test_robustness.py`      | Calibration, convex stacking, LSTM scale, pooled models, priors, freeze and holdout, period split, manifest |
-| `test_hygiene.py`         | No long dashes, emojis or patch-log comments in text files                                                  |
-| `test_black_litterman.py` | Black-Litterman algebra and optimiser                                                                       |
-| `test_controls.py`        | Constant exposure controls and end date handling in the hash                                                |
-| `test_backtest.py`        | Timing, accounting, bootstrap calibration                                                                   |
-| `test_pipeline.py`        | Full end-to-end run through report and deck                                                                 |
+## Limitations
+
+| Limit                                              | Consequence                                                                 |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| One base portfolio and one stressed exposure level | Results may not carry to other mixes                                        |
+| About 19 years of monthly decisions                | Low power; one crisis can dominate a result                                 |
+| Matched controls use hindsight                     | They are diagnostics, not tradable portfolios                               |
+| Vendor adjusted prices                             | Retrospective and subject to restatement                                    |
+| Block resampled histories                          | Longer market cycles are broken                                             |
+| Power study covers return forecasting              | It does not measure power for the timing test; the skill frontier does that |
+| Original implementations                           | Not independently reviewed                                                  |
+
+## Glossary
+
+| Term                 | Meaning                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| Control              | A portfolio that holds the same risk as the strategy without its timing                |
+| Matched exposure     | A constant mix whose average exposure equals the strategy's                            |
+| Drawdown saved       | Strategy maximum drawdown minus the control's; positive means shallower                |
+| Circular shift       | Rotating the exposure path in time to break its link with the market                   |
+| Truncation test      | Rebuilding weights on data cut at an earlier date                                      |
+| Holm correction      | Stepwise p-value adjustment that controls the chance of any false pass                 |
+| Deflated Sharpe      | Probability that a Sharpe ratio exceeds what the best of many random trials would show |
+| PBO                  | Probability of backtest overfitting                                                    |
+| QLIKE                | Loss function for variance forecasts; lower is better                                  |
+| Frozen specification | The settings and method code recorded before new data arrive                           |
+
+## Contributing and security
+
+See `docs/CONTRIBUTING.md` for the workflow and `docs/SECURITY.md` for reporting a vulnerability. This is research software, not investment advice.
+
+## License
+
+See `LICENSE`.
