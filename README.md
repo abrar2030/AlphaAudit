@@ -1,12 +1,122 @@
 # AlphaAudit
 
 [![cicd](https://github.com/abrar2030/AlphaAudit/actions/workflows/cicd.yml/badge.svg)](https://github.com/abrar2030/AlphaAudit/actions/workflows/cicd.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 
 **Test whether a strategy does more than hold less risk.**
 
 A strategy that shrinks drawdowns may simply hold more cash. AlphaAudit compares each strategy with a control that holds the same risk without the timing, shifts its exposure in time to see whether the dates mattered, checks it for look-ahead, and corrects for the number of things you tried. It ships with nine built-in strategies and audits your own.
 
-## At a glance
+![Drawdown saved and Sharpe ratio gained against each control, with 95% intervals](results/effects.png)
+
+This is research software, not investment advice. It does not place trades.
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Headline Results](#headline-results)
+- [Architecture](#architecture)
+- [Project Structure](#project-structure)
+- [Capabilities](#capabilities)
+- [Technology Stack](#technology-stack)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Commands](#commands)
+- [Built-in Strategies](#built-in-strategies)
+- [Verdicts](#verdicts)
+- [Statistical Methods](#statistical-methods)
+- [Audit Your Own Strategy](#audit-your-own-strategy)
+- [Configuration](#configuration)
+- [Data](#data)
+- [Outputs](#outputs)
+- [Freeze and Holdout](#freeze-and-holdout)
+- [Scripts](#scripts)
+- [Testing and Development](#testing-and-development)
+- [CI/CD Pipeline](#cicd-pipeline)
+- [Troubleshooting](#troubleshooting)
+- [Limitations](#limitations)
+- [Glossary](#glossary)
+- [Documentation](#documentation)
+- [Contributing and Security](#contributing-and-security)
+- [License](#license)
+
+## Overview
+
+| Topic    | Summary                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------ |
+| Question | When does timing risk beat simply holding less of it?                                      |
+| Universe | SPY, EFA, TLT, IEF, HYG, GLD, DBC, BTC-USD and ETH-USD                                     |
+| Rules    | Four stress overlays, three volatility targeting rules and two return forecasters          |
+| Cadence  | Monthly decisions, evaluated from January 2008, after costs                                |
+| Protocol | Written before the first run ([docs/PROTOCOL.md](docs/PROTOCOL.md)), with a frozen holdout |
+
+## Headline Results
+
+From the committed run: 226 monthly decisions, 2008-01-31 to 2026-10-30. The full report is in [results/report.md](results/report.md).
+
+- All seven timing and risk rules pass the pre-registered test, with a Holm adjusted p-value of 0.044 each.
+- **None of the seven still passes when any single crisis is deleted.** Read every pass with that in mind.
+- Neither forecaster beats its control. Both have negative out-of-sample R2 and rank IC.
+- Across 100 alternate histories, the timing and risk rules saved drawdown in 54% to 87% of cases, and raised the Sharpe ratio in 39% to 56%.
+- No months have yet arrived after the freeze, so there is no confirmatory evidence.
+
+| Strategy             | Sharpe (control) | Max drawdown (control) | Verdict                      |
+| -------------------- | ---------------- | ---------------------- | ---------------------------- |
+| `hmm_overlay`        | 0.84 (0.72)      | -14.3% (-23.5%)        | protects beyond holding less |
+| `jump_overlay`       | 0.79 (0.72)      | -20.5% (-26.2%)        | protects beyond holding less |
+| `trend_overlay`      | 0.75 (0.72)      | -16.2% (-24.9%)        | protects beyond holding less |
+| `volrule_overlay`    | 0.85 (0.72)      | -16.4% (-24.9%)        | protects beyond holding less |
+| `voltarget_trailing` | 0.80 (0.72)      | -12.3% (-23.1%)        | protects beyond holding less |
+| `voltarget_ewma`     | 0.81 (0.72)      | -13.0% (-23.3%)        | protects beyond holding less |
+| `voltarget_har`      | 0.80 (0.72)      | -15.9% (-22.6%)        | protects beyond holding less |
+| `ml_ridge`           | 0.58 (0.58)      | -21.6% (-19.6%)        | no better than control       |
+| `ml_gbm`             | 0.52 (0.58)      | -20.3% (-19.6%)        | no better than control       |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    yahoo["Yahoo Finance or cache"] --> panel["data: validated daily panel"]
+    spec["configs/study.toml"] --> study
+    panel --> signals["signals: regimes, volatility, returns"]
+    signals --> core["core: strategies and backtest"]
+    core --> audit["audit and stats: controls, tests, corrections"]
+    audit --> study["pipeline: study"]
+    study --> report["results: tables, figures, report"]
+    research["research: frontier and specification curve"] --> study
+    synthetic["synthetic panels"] --> power["research: power"]
+    panel --> histories["research: alternate histories"]
+    power --> report
+    histories --> report
+```
+
+## Project Structure
+
+Only the README, licence and packaging file sit at the top level, apart from hidden tool files (`.gitignore`, `.gitattributes`, `.editorconfig`) that must live there.
+
+| Path                                     | Content                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `README.md`, `LICENSE`, `pyproject.toml` | Overview, licence, package metadata and tool settings                                    |
+| `code/alphaaudit/`                       | The Python package; its top level holds only `__init__.py`, `__main__.py` and `py.typed` |
+| `code/alphaaudit/core/`                  | Backtest engine, metrics, settings loader, strategy library                              |
+| `code/alphaaudit/configs/study.toml`     | The pre-registered specification                                                         |
+| `code/alphaaudit/data/`                  | Download, cache, validation, synthetic panels                                            |
+| `code/alphaaudit/signals/`               | Regime, volatility and return signals                                                    |
+| `code/alphaaudit/audit/`                 | Control, leakage, attribution, episodes, crisis removal                                  |
+| `code/alphaaudit/stats/`                 | Bootstrap, timing test, multiple testing                                                 |
+| `code/alphaaudit/research/`              | Frontier, specification curve, histories, power                                          |
+| `code/alphaaudit/pipeline/`              | Study, freeze record, report                                                             |
+| `code/alphaaudit/cli/`                   | Command line interface                                                                   |
+| `code/tests/`                            | Unit and end-to-end tests                                                                |
+| `scripts/`                               | Setup, checks, full study, holdout update, verification, Docker, release, cleanup        |
+| `docs/`                                  | Protocol, methodology, contributing guide, security policy                               |
+| `infrastructure/`                        | Dockerfile, Makefile, pinned requirements, pre-commit config                             |
+| `data/raw/`                              | Price cache ([data guide](data/README.md))                                               |
+| `results/`                               | Study output                                                                             |
+| `.github/`                               | CI/CD workflow and [its documentation](.github/readme/README.md)                         |
+
+## Capabilities
 
 | Capability          | What it answers                                                     | Where, under `code/alphaaudit/` |
 | ------------------- | ------------------------------------------------------------------- | ------------------------------- |
@@ -21,6 +131,18 @@ A strategy that shrinks drawdowns may simply hold more cash. AlphaAudit compares
 | Alternate histories | Would it have worked in other plausible market paths?               | `research/histories.py`         |
 | Power study         | Could a real return signal of known size have been found?           | `research/power.py`             |
 | Freeze and holdout  | Does it still work on months that arrive after the method is fixed? | `pipeline/freeze.py`            |
+
+## Technology Stack
+
+| Area        | Technology                                 |
+| ----------- | ------------------------------------------ |
+| Language    | Python 3.11 or newer                       |
+| Numerics    | NumPy, pandas, SciPy, joblib               |
+| Models      | scikit-learn, hmmlearn                     |
+| Market data | yfinance                                   |
+| Figures     | Matplotlib                                 |
+| Quality     | Ruff, mypy, pytest, pytest-cov, ShellCheck |
+| Delivery    | Docker, GitHub Actions, CodeQL             |
 
 ## Installation
 
@@ -39,7 +161,7 @@ A strategy that shrinks drawdowns may simply hold more cash. AlphaAudit compares
 | matplotlib, joblib     | 3.10.8, 1.5.3                                                      |
 | yfinance               | 1.7.0 or newer, below 2                                            |
 
-## Quick start
+## Quick Start
 
 ```bash
 alphaaudit data --refresh     # download prices into data/raw
@@ -51,6 +173,12 @@ alphaaudit freeze             # record the method before new data arrive
 ```
 
 The report is written to `results/report.html`, with a Markdown copy beside it.
+
+These commands use 20 power trials and 50 alternate histories, and overwrite the files in `results/`. The committed results use 100 of each. To run at that size:
+
+```bash
+bash scripts/full_study.sh
+```
 
 ## Commands
 
@@ -72,7 +200,7 @@ Global options go before the command name.
 | `--raw PATH`  | `data/raw`                 | Price cache directory, relative to the current folder |
 | `--out PATH`  | `results`                  | Output directory, relative to the current folder      |
 
-## Built-in strategies
+## Built-in Strategies
 
 All nine count as trials in every correction.
 
@@ -113,7 +241,7 @@ All nine count as trials in every correction.
 
 The crisis removal check is reported beside the verdict and does not change it.
 
-## Statistical methods
+## Statistical Methods
 
 | Method                              | Used for                                                             | Implementation       |
 | ----------------------------------- | -------------------------------------------------------------------- | -------------------- |
@@ -139,14 +267,16 @@ The crisis removal check is reported beside the verdict and does not change it.
 
 The implementations are original and simplified. Read `docs/METHODOLOGY.md` before relying on them.
 
-## Audit your own strategy
+## Audit Your Own Strategy
 
 | Input           | Command                                                      | Look-ahead test                 |
 | --------------- | ------------------------------------------------------------ | ------------------------------- |
-| Weights file    | `alphaaudit audit --weights my_weights.csv --trials 20`      | Not possible from weights alone |
+| Weights file    | `alphaaudit audit --weights my_weights.csv --trials 8 `      | Not possible from weights alone |
 | Python function | `alphaaudit audit --strategy mystrategy:momentum --trials 5` | Yes                             |
 
 `--trials` is the number of variants you tried before choosing this one. Your p-value is multiplied by it.
+
+The circular shift test has a smallest possible p-value of about 0.005 on the current history (roughly 200 shifts). With `--trials` of 11 or more, a timing rule therefore cannot pass at the 5% level, however good it is.
 
 | Weights file rule | Detail                                                    |
 | ----------------- | --------------------------------------------------------- |
@@ -175,7 +305,7 @@ def momentum(panel, settings):
     return pd.DataFrame({"SPY": signal, "IEF": 1 - signal}).iloc[12:]
 ```
 
-## What each audit reports
+### What each audit reports
 
 | Item                                | Meaning                                                                     |
 | ----------------------------------- | --------------------------------------------------------------------------- |
@@ -232,6 +362,8 @@ Use `--spec` to point at another file.
 
 ## Data
 
+Daily adjusted closes come from Yahoo Finance. File formats, processing and validation are described in the [data guide](data/README.md).
+
 | Series                  | Ticker | Used for                                         |
 | ----------------------- | ------ | ------------------------------------------------ |
 | SPY                     | SPY    | Equity, base portfolio, regime signals           |
@@ -240,14 +372,6 @@ Use `--spec` to point at another file.
 | BTC-USD, ETH-USD        | same   | Extra assets once they have 36 months of history |
 | VIX                     | ^VIX   | Forecast feature                                 |
 | Cash rate               | ^IRX   | 13 week bill yield, divided by 100               |
-
-| Data rule     | Behaviour                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------- |
-| Prices        | Adjusted closes from Yahoo Finance, cached one file per ticker                                              |
-| Gaps          | Forward filled for up to five business days                                                                 |
-| Partial month | The current month is dropped until it is complete                                                           |
-| Validation    | Daily moves above 60% (80% for crypto) or under three years of data raise an error                          |
-| Restatements  | Yahoo restates adjusted closes after dividends, so a fresh download can differ slightly from an earlier one |
 
 ## Outputs
 
@@ -269,7 +393,7 @@ Use `--spec` to point at another file.
 | `freeze.json`, `holdout.csv`                                                 | Freeze record and scores of months after it                    |
 | `effects.png`, `drawdowns.png`, `frontier.png`, `speccurve.png`, `power.png` | Report figures                                                 |
 
-## Freeze and holdout
+## Freeze and Holdout
 
 | Step       | Command                     | Effect                                                                                                         |
 | ---------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -286,46 +410,23 @@ Use `--spec` to point at another file.
 
 Line endings are normalised, so the hash is the same on Windows and Linux.
 
-## Project layout
-
-Only the README, licence and packaging file sit at the top level, apart from hidden tool files (`.gitignore`, `.gitattributes`, `.editorconfig`) that must live there.
-
-| Path                                     | Content                                                                                  |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `README.md`, `LICENSE`, `pyproject.toml` | Overview, licence, package metadata and tool settings                                    |
-| `code/alphaaudit/`                       | The Python package; its top level holds only `__init__.py`, `__main__.py` and `py.typed` |
-| `code/alphaaudit/core/`                  | Backtest engine, metrics, settings loader, strategy library                              |
-| `code/alphaaudit/configs/study.toml`     | The pre-registered specification                                                         |
-| `code/alphaaudit/data/`                  | Download, cache, validation, synthetic panels                                            |
-| `code/alphaaudit/signals/`               | Regime, volatility and return signals                                                    |
-| `code/alphaaudit/audit/`                 | Control, leakage, attribution, episodes, crisis removal                                  |
-| `code/alphaaudit/stats/`                 | Bootstrap, timing test, multiple testing                                                 |
-| `code/alphaaudit/research/`              | Frontier, specification curve, histories, power                                          |
-| `code/alphaaudit/pipeline/`              | Study, freeze record, report                                                             |
-| `code/alphaaudit/cli/`                   | Command line interface                                                                   |
-| `code/tests/`                            | Unit and end-to-end tests                                                                |
-| `scripts/`                               | Setup, checks, full study, holdout update, verification, Docker, release, cleanup        |
-| `docs/`                                  | Protocol, methodology, contributing guide, security policy                               |
-| `infrastructure/`                        | Dockerfile, Makefile, pinned requirements, pre-commit config                             |
-| `data/raw/`                              | Price cache                                                                              |
-| `results/`                               | Study output                                                                             |
-| `.github/`                               | Workflows, Dependabot, issue and pull request templates                                  |
+The committed record covers data through 2026-11-30. It was re-hashed once, on 2026-12-15, after the source files moved into subpackages; [the protocol](docs/PROTOCOL.md#freeze-record) records that only import lines changed and that no new months had arrived.
 
 ## Scripts
 
 Run from the repository root as `bash scripts/<name>.sh` (Linux, macOS, WSL or Git Bash). This works whatever the file permissions are. To call them directly as `scripts/<name>.sh`, set the executable bit once with `git update-index --chmod=+x scripts/*.sh`. Each script accepts `--help`.
 
-| Script                      | Purpose                                                        | Options                                                                                   |
-| --------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `scripts/setup.sh`          | Create `.venv` and install the package                         | `--dev`, `--venv PATH`                                                                    |
-| `scripts/check.sh`          | Run lint, format check, types, tests with coverage, as CI does | `--fast`, `--build`                                                                       |
-| `scripts/full_study.sh`     | Prices, power study, alternate histories, study and report     | `--refresh`, `--seeds N`, `--histories N`, `--jobs N`, `--skip-power`, `--skip-histories` |
-| `scripts/update_holdout.sh` | Download newer prices and score months after the freeze        | `--end DATE`, `--freeze`                                                                  |
-| `scripts/verify_results.sh` | Rerun the study and compare it with `results/`                 | `--tolerance X`                                                                           |
-| `scripts/docker_run.sh`     | Run any command inside the Docker image                        | `--rebuild`                                                                               |
-| `scripts/release.sh`        | Check a release and create its tag without pushing             | `VERSION`, `--dry-run`                                                                    |
-| `scripts/clean.sh`          | Remove caches and build output                                 | `--results`, `--venv`                                                                     |
-| `scripts/_common.sh`        | Shared helpers, sourced by the others                          | not run directly                                                                          |
+| Script                      | Purpose                                                                          | Options                                                                                   |
+| --------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `scripts/setup.sh`          | Create `.venv` and install the package                                           | `--dev`, `--venv PATH`                                                                    |
+| `scripts/check.sh`          | Run lint, format check, types and tests with coverage (not ShellCheck)           | `--fast`, `--build`                                                                       |
+| `scripts/full_study.sh`     | Prices, power study, alternate histories (100 each by default), study and report | `--refresh`, `--seeds N`, `--histories N`, `--jobs N`, `--skip-power`, `--skip-histories` |
+| `scripts/update_holdout.sh` | Download newer prices and score months after the freeze                          | `--end DATE`, `--freeze`                                                                  |
+| `scripts/verify_results.sh` | Rerun the study and compare it with `results/`                                   | `--tolerance X`                                                                           |
+| `scripts/docker_run.sh`     | Run any command inside the Docker image                                          | `--rebuild`                                                                               |
+| `scripts/release.sh`        | Check a release and create its tag without pushing                               | `VERSION`, `--dry-run`                                                                    |
+| `scripts/clean.sh`          | Remove caches and build output                                                   | `--results`, `--venv`                                                                     |
+| `scripts/_common.sh`        | Shared helpers, sourced by the others                                            | not run directly                                                                          |
 
 | Safety rule       | Behaviour                                                                                                          |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -334,14 +435,14 @@ Run from the repository root as `bash scripts/<name>.sh` (Linux, macOS, WSL or G
 | Releases          | `release.sh` refuses a dirty tree, a version mismatch, an existing tag or a missing git identity, and never pushes |
 | Exit status       | Every script stops at the first error and returns non-zero                                                         |
 
-## Development
+## Testing and Development
 
 Run these from the repository root.
 
 | Task                            | Command                                                                    |
 | ------------------------------- | -------------------------------------------------------------------------- |
 | Install with tools              | `bash scripts/setup.sh --dev` or `make -f infrastructure/Makefile install` |
-| All checks CI runs              | `bash scripts/check.sh --build`                                            |
+| Lint, types, tests and package  | `bash scripts/check.sh --build`                                            |
 | Quick check                     | `bash scripts/check.sh --fast`                                             |
 | Lint and format check           | `make -f infrastructure/Makefile lint`                                     |
 | Apply formatting and safe fixes | `make -f infrastructure/Makefile format`                                   |
@@ -349,32 +450,21 @@ Run these from the repository root.
 | Tests with coverage (floor 90%) | `make -f infrastructure/Makefile cov`                                      |
 | Install git hooks               | `pre-commit install -c infrastructure/pre-commit-config.yaml`              |
 
-## Continuous integration
+Tests live in `code/tests/` and cover the backtest core, the audit and statistics, the data panel, the freeze record, the command line, the shell scripts and the README tables. `scripts/check.sh` does not run ShellCheck or the Docker and CodeQL jobs; see the [CI/CD guide](.github/readme/README.md#reproducing-the-checks-locally).
 
-One workflow file, `.github/workflows/cicd.yml`, holds every job.
+## CI/CD Pipeline
 
-| Job       | Runs on                                                       | What it does                                                                                    |
-| --------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `lint`    | Push, pull request, schedule                                  | `ruff`, formatter check, `mypy`, `shellcheck`; every step runs even if an earlier one fails     |
-| `test`    | Push, pull request, schedule                                  | Full test suite on Python 3.12 with a 90% coverage floor and a command line smoke test          |
-| `build`   | Push, pull request, schedule                                  | Builds the package, checks its metadata and contents, installs the wheel in a clean environment |
-| `docker`  | Push, pull request, schedule                                  | Builds the image and runs it                                                                    |
-| `codeql`  | Push, pull request, schedule                                  | Static security analysis                                                                        |
-| `gate`    | Push, pull request, schedule                                  | Single required check: passes only if `lint`, `test`, `build` and `docker` pass                 |
-| `audit`   | Weekly schedule, manual                                       | Vulnerability audit of the pinned requirements                                                  |
-| `study`   | Manual, choose `study`                                        | Runs `scripts/full_study.sh` and uploads `results/`                                             |
-| `release` | Tag `v*`                                                      | Verifies the tag matches the version, then creates a GitHub release with the built files        |
-| `pypi`    | Tag `v*`, repository variable `PUBLISH_TO_PYPI` set to `true` | Publishes to PyPI                                                                               |
+One workflow, `.github/workflows/cicd.yml`, runs five independent jobs on pushes to `main`, pull requests, `v*` tags, a Monday schedule and manual dispatch.
 
-| Trigger                      | Jobs that run                                       |
-| ---------------------------- | --------------------------------------------------- |
-| Push to `main`, pull request | `lint`, `test`, `build`, `docker`, `codeql`, `gate` |
-| Monday schedule              | The same, plus `audit`                              |
-| Manual, `run` = `ci`         | The same, plus `audit`                              |
-| Manual, `run` = `study`      | `study` only                                        |
-| Tag `v*`                     | The checks, then `release`, then `pypi` if enabled  |
+| Job      | What it does                                                  |
+| -------- | ------------------------------------------------------------- |
+| `lint`   | Ruff, format check, mypy and ShellCheck                       |
+| `test`   | Tests with a 90% coverage floor and a command line smoke test |
+| `build`  | Builds and checks the package, then installs the wheel        |
+| `docker` | Builds the image and runs `--help`                            |
+| `codeql` | Static security analysis of the Python code                   |
 
-Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for Actions and Python packages.
+The workflow does not publish releases or packages. Details are in the [CI/CD guide](.github/readme/README.md).
 
 ## Troubleshooting
 
@@ -393,15 +483,17 @@ Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for Acti
 
 ## Limitations
 
-| Limit                                              | Consequence                                                                 |
-| -------------------------------------------------- | --------------------------------------------------------------------------- |
-| One base portfolio and one stressed exposure level | Results may not carry to other mixes                                        |
-| About 19 years of monthly decisions                | Low power; one crisis can dominate a result                                 |
-| Matched controls use hindsight                     | They are diagnostics, not tradable portfolios                               |
-| Vendor adjusted prices                             | Retrospective and subject to restatement                                    |
-| Block resampled histories                          | Longer market cycles are broken                                             |
-| Power study covers return forecasting              | It does not measure power for the timing test; the skill frontier does that |
-| Original implementations                           | Not independently reviewed                                                  |
+| Limit                                              | Consequence                                                                                    |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| One base portfolio and one stressed exposure level | Results may not carry to other mixes                                                           |
+| About 19 years of monthly decisions                | Low power; one crisis can dominate a result                                                    |
+| Matched controls use hindsight                     | They are diagnostics, not tradable portfolios                                                  |
+| Vendor adjusted prices                             | Retrospective and subject to restatement                                                       |
+| Block resampled histories                          | Longer market cycles are broken                                                                |
+| Power study covers return forecasting              | It does not measure power for the timing test; the skill frontier does that                    |
+| Original implementations                           | Not independently reviewed                                                                     |
+| Circular shift p-values have a floor               | With nine strategies, every current pass sits at the smallest adjusted value the test can give |
+| Bootstrap intervals are wide                       | The 95% intervals for all nine strategies include zero                                         |
 
 ## Glossary
 
@@ -418,10 +510,22 @@ Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for Acti
 | QLIKE                | Loss function for variance forecasts; lower is better                                  |
 | Frozen specification | The settings and method code recorded before new data arrive                           |
 
-## Contributing and security
+## Documentation
 
-See `docs/CONTRIBUTING.md` for the workflow and `docs/SECURITY.md` for reporting a vulnerability. This is research software, not investment advice.
+| Document                                | Contents                                |
+| --------------------------------------- | --------------------------------------- |
+| [Study protocol](docs/PROTOCOL.md)      | Question, candidates, tests, amendments |
+| [Methodology](docs/METHODOLOGY.md)      | Timing, costs, tests and limits         |
+| [Data guide](data/README.md)            | Price cache, processing and checks      |
+| [CI/CD guide](.github/readme/README.md) | Workflow jobs and local reproduction    |
+| [Study report](results/report.md)       | Committed results                       |
+| [Contributing](docs/CONTRIBUTING.md)    | Workflow and rules for method changes   |
+| [Security](docs/SECURITY.md)            | Reporting a vulnerability               |
+
+## Contributing and Security
+
+See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the workflow and [docs/SECURITY.md](docs/SECURITY.md) for reporting a vulnerability.
 
 ## License
 
-See `LICENSE`.
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
