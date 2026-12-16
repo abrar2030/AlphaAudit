@@ -51,3 +51,22 @@ def test_python_dash_m_entry_point():
         check=True,
     )
     assert "audit" in out.stdout
+
+
+def test_dev_requirements_match_the_dev_extra():
+    extra = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"][
+        "optional-dependencies"
+    ]["dev"]
+    lines = (ROOT / "infrastructure" / "requirements-dev.txt").read_text().split("\n")
+    pinned = {line.strip() for line in lines if line.strip() and line[0] != "-"}
+    assert pinned == set(extra)
+
+
+def test_runtime_requirements_are_pinned_versions_of_the_dependencies():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    names = {
+        d.split(">")[0].split("=")[0].split("<")[0] for d in project["dependencies"]
+    }
+    lines = (ROOT / "infrastructure" / "requirements.txt").read_text().split("\n")
+    pinned = {line.split("=")[0].split(">")[0] for line in lines if line.strip()}
+    assert names <= pinned
