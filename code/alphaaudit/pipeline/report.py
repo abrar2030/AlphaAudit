@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+
 from alphaaudit.audit.engine import Audit
 
 PASSING = ("protects beyond holding less", "beats its control")

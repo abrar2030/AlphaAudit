@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import pandas as pd
+
 from alphaaudit.core.config import Settings
 
 log = logging.getLogger(__name__)

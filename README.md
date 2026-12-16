@@ -1,7 +1,6 @@
 # AlphaAudit
 
-[![ci](https://github.com/abrar2030/AlphaAudit/actions/workflows/ci.yml/badge.svg)](https://github.com/abrar2030/AlphaAudit/actions/workflows/ci.yml)
-[![codeql](https://github.com/abrar2030/AlphaAudit/actions/workflows/codeql.yml/badge.svg)](https://github.com/abrar2030/AlphaAudit/actions/workflows/codeql.yml)
+[![cicd](https://github.com/abrar2030/AlphaAudit/actions/workflows/cicd.yml/badge.svg)](https://github.com/abrar2030/AlphaAudit/actions/workflows/cicd.yml)
 
 **Test whether a strategy does more than hold less risk.**
 
@@ -34,7 +33,7 @@ A strategy that shrinks drawdowns may simply hold more cash. AlphaAudit compares
 
 | Requirement            | Version                                                            |
 | ---------------------- | ------------------------------------------------------------------ |
-| Python                 | 3.11 or 3.12 (3.13 runs in CI as experimental)                     |
+| Python                 | 3.11 or newer (CI tests 3.12)                                      |
 | numpy, pandas, scipy   | 2.4.4, 3.0.2, 1.17.1 (pinned in `infrastructure/requirements.txt`) |
 | scikit-learn, hmmlearn | 1.8.0, 0.3.3                                                       |
 | matplotlib, joblib     | 3.10.8, 1.5.3                                                      |
@@ -314,7 +313,7 @@ Only the README, licence and packaging file sit at the top level, apart from hid
 
 ## Scripts
 
-Run from the repository root with bash (Linux, macOS, WSL or Git Bash). Each script accepts `--help`.
+Run from the repository root as `bash scripts/<name>.sh` (Linux, macOS, WSL or Git Bash). This works whatever the file permissions are. To call them directly as `scripts/<name>.sh`, set the executable bit once with `git update-index --chmod=+x scripts/*.sh`. Each script accepts `--help`.
 
 | Script                      | Purpose                                                        | Options                                                                                   |
 | --------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -339,35 +338,43 @@ Run from the repository root with bash (Linux, macOS, WSL or Git Bash). Each scr
 
 Run these from the repository root.
 
-| Task                            | Command                                                               |
-| ------------------------------- | --------------------------------------------------------------------- |
-| Install with tools              | `scripts/setup.sh --dev` or `make -f infrastructure/Makefile install` |
-| All checks CI runs              | `scripts/check.sh --build`                                            |
-| Quick check                     | `scripts/check.sh --fast`                                             |
-| Lint and format check           | `make -f infrastructure/Makefile lint`                                |
-| Apply formatting and safe fixes | `make -f infrastructure/Makefile format`                              |
-| Type check                      | `make -f infrastructure/Makefile typecheck`                           |
-| Tests with coverage (floor 90%) | `make -f infrastructure/Makefile cov`                                 |
-| Install git hooks               | `pre-commit install -c infrastructure/pre-commit-config.yaml`         |
+| Task                            | Command                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| Install with tools              | `bash scripts/setup.sh --dev` or `make -f infrastructure/Makefile install` |
+| All checks CI runs              | `bash scripts/check.sh --build`                                            |
+| Quick check                     | `bash scripts/check.sh --fast`                                             |
+| Lint and format check           | `make -f infrastructure/Makefile lint`                                     |
+| Apply formatting and safe fixes | `make -f infrastructure/Makefile format`                                   |
+| Type check                      | `make -f infrastructure/Makefile typecheck`                                |
+| Tests with coverage (floor 90%) | `make -f infrastructure/Makefile cov`                                      |
+| Install git hooks               | `pre-commit install -c infrastructure/pre-commit-config.yaml`              |
 
 ## Continuous integration
 
-| Workflow        | Trigger                    | What it does                                                                                                                                        |
-| --------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`        | Push, pull request, manual | Lint, shellcheck and types, tests on Linux, Windows and macOS, coverage floor, package build and install check, Docker build, one required gate job |
-| `codeql.yml`    | Push, pull request, weekly | Static security analysis                                                                                                                            |
-| `scheduled.yml` | Weekly, manual             | Tests against the newest dependencies, vulnerability audit of pinned requirements                                                                   |
-| `study.yml`     | Manual                     | Runs `scripts/full_study.sh` and uploads the results                                                                                                |
-| `release.yml`   | Tag `v*`                   | Verifies the tag matches the version, builds, creates a GitHub release, optionally publishes to PyPI                                                |
-| Dependabot      | Weekly                     | Updates GitHub Actions and Python dependencies                                                                                                      |
+One workflow file, `.github/workflows/cicd.yml`, holds every job.
 
-| Test matrix entry    | Status                  |
-| -------------------- | ----------------------- |
-| Ubuntu, Python 3.11  | Required                |
-| Ubuntu, Python 3.12  | Required, with coverage |
-| Windows, Python 3.12 | Required                |
-| macOS, Python 3.12   | Required                |
-| Ubuntu, Python 3.13  | Experimental, may fail  |
+| Job       | Runs on                                                       | What it does                                                                                    |
+| --------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `lint`    | Push, pull request, schedule                                  | `ruff`, formatter check, `mypy`, `shellcheck`; every step runs even if an earlier one fails     |
+| `test`    | Push, pull request, schedule                                  | Full test suite on Python 3.12 with a 90% coverage floor and a command line smoke test          |
+| `build`   | Push, pull request, schedule                                  | Builds the package, checks its metadata and contents, installs the wheel in a clean environment |
+| `docker`  | Push, pull request, schedule                                  | Builds the image and runs it                                                                    |
+| `codeql`  | Push, pull request, schedule                                  | Static security analysis                                                                        |
+| `gate`    | Push, pull request, schedule                                  | Single required check: passes only if `lint`, `test`, `build` and `docker` pass                 |
+| `audit`   | Weekly schedule, manual                                       | Vulnerability audit of the pinned requirements                                                  |
+| `study`   | Manual, choose `study`                                        | Runs `scripts/full_study.sh` and uploads `results/`                                             |
+| `release` | Tag `v*`                                                      | Verifies the tag matches the version, then creates a GitHub release with the built files        |
+| `pypi`    | Tag `v*`, repository variable `PUBLISH_TO_PYPI` set to `true` | Publishes to PyPI                                                                               |
+
+| Trigger                      | Jobs that run                                       |
+| ---------------------------- | --------------------------------------------------- |
+| Push to `main`, pull request | `lint`, `test`, `build`, `docker`, `codeql`, `gate` |
+| Monday schedule              | The same, plus `audit`                              |
+| Manual, `run` = `ci`         | The same, plus `audit`                              |
+| Manual, `run` = `study`      | `study` only                                        |
+| Tag `v*`                     | The checks, then `release`, then `pypi` if enabled  |
+
+Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for Actions and Python packages.
 
 ## Troubleshooting
 

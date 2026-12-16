@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Run an alphaaudit command inside the Docker image.
 #
-# Usage: scripts/docker_run.sh [--rebuild] COMMAND [ARGS...]
+# Usage: bash scripts/docker_run.sh [--rebuild] COMMAND [ARGS...]
 #
 #   --rebuild  rebuild the image even if it exists
 #
-# Example: scripts/docker_run.sh study
+# Example: bash scripts/docker_run.sh study
 #
 # Mounts data/ and results/ from the repository so downloads and reports persist.
 set -euo pipefail

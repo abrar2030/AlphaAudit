@@ -4,10 +4,11 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from alphaaudit.core.config import Settings
-from alphaaudit.data.panel import month_ends
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
+
+from alphaaudit.core.config import Settings
+from alphaaudit.data.panel import month_ends
 
 
 def features(panel: pd.DataFrame, assets: list[str]) -> pd.DataFrame:

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit.core import backtest
 from alphaaudit.core.config import Settings
 from alphaaudit.core.metrics import max_drawdown, sharpe, summarise

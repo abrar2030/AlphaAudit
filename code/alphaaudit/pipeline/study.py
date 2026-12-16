@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit.audit.attribution import annualised, attribute
 from alphaaudit.audit.dependence import leave_one_episode_out, worst_case
 from alphaaudit.audit.engine import Audit, audit_weights

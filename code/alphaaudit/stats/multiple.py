@@ -3,8 +3,9 @@
 from itertools import combinations
 
 import numpy as np
-from alphaaudit.core.metrics import sharpe
 from scipy.stats import kurtosis, norm, skew
+
+from alphaaudit.core.metrics import sharpe
 
 EULER = 0.5772156649015329
 

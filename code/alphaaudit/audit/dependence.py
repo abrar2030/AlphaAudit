@@ -1,6 +1,7 @@
 """Does a timing result survive the removal of any single crisis?"""
 
 import pandas as pd
+
 from alphaaudit.audit.engine import audit_weights
 from alphaaudit.core import backtest
 from alphaaudit.core.config import Settings

@@ -5,13 +5,14 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
+
 from alphaaudit.audit.engine import audit_weights
 from alphaaudit.core import backtest
 from alphaaudit.core.config import Settings
 from alphaaudit.core.strategies import forecast_tilt, inverse_vol
 from alphaaudit.data.synthetic import planted_panel
 from alphaaudit.signals import returns
-from joblib import Parallel, delayed
 
 log = logging.getLogger(__name__)
 

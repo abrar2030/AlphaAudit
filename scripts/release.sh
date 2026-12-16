@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check a release and create its git tag. Nothing is pushed.
 #
-# Usage: scripts/release.sh VERSION [--dry-run]
+# Usage: bash scripts/release.sh VERSION [--dry-run]
 #
 #   VERSION    the version to release, for example 1.0.1 (without the v)
 #   --dry-run  run every check but do not create the tag
@@ -42,7 +42,7 @@ PY
 grep -q "__version__ = \"$version\"" code/alphaaudit/__init__.py \
   || fail "code/alphaaudit/__init__.py does not say $version"
 
-"$ROOT/scripts/check.sh" --build
+bash "$ROOT/scripts/check.sh" --build
 
 if [ "$dry" -eq 1 ]; then
   say "dry run complete, v$version would be tagged"

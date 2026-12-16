@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit.audit.engine import Audit
 from alphaaudit.core.config import Settings
 

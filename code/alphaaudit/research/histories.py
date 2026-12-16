@@ -2,12 +2,13 @@
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
+
 from alphaaudit.audit.engine import constant_mix
 from alphaaudit.core import backtest
 from alphaaudit.core.config import Settings
 from alphaaudit.core.metrics import max_drawdown, sharpe
 from alphaaudit.core.strategies import CANDIDATES
-from joblib import Parallel, delayed
 
 BLOCK_DAYS = 252
 

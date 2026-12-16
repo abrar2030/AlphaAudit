@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit.core import backtest
 from alphaaudit.core.config import Settings
 from alphaaudit.core.strategies import CANDIDATES

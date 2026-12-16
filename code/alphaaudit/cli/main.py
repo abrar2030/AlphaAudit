@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+
 from alphaaudit.audit.engine import Audit, audit_weights
 from alphaaudit.audit.leakage import truncation_test
 from alphaaudit.core import backtest

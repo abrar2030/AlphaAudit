@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+
 from alphaaudit.core.config import Settings
 from alphaaudit.data.panel import month_ends
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the whole research pipeline and build the report.
 #
-# Usage: scripts/full_study.sh [--refresh] [--seeds N] [--histories N] [--jobs N]
+# Usage: bash scripts/full_study.sh [--refresh] [--seeds N] [--histories N] [--jobs N]
 #                              [--skip-power] [--skip-histories]
 #
 #   --refresh         download fresh prices first

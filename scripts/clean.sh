@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Remove caches and build output.
 #
-# Usage: scripts/clean.sh [--results] [--venv]
+# Usage: bash scripts/clean.sh [--results] [--venv]
 #
 #   --results  also delete generated files in results/ (freeze.json is kept)
 #   --venv     also delete the .venv environment

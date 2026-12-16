@@ -25,7 +25,7 @@ build:
 	cd $(ROOT) && python -m build && twine check --strict dist/*
 
 check:
-	cd $(ROOT) && scripts/check.sh --build
+	cd $(ROOT) && bash scripts/check.sh --build
 
 study:
 	cd $(ROOT) && alphaaudit study

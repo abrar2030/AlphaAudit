@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 from alphaaudit.data.synthetic import planted_panel
 from alphaaudit.pipeline import freeze
+
 from tests.conftest import ASSETS
 
 

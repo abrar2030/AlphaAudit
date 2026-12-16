@@ -4,9 +4,10 @@ import logging
 
 import numpy as np
 import pandas as pd
+from hmmlearn.hmm import GaussianHMM
+
 from alphaaudit.core.config import Settings
 from alphaaudit.data.panel import month_ends
-from hmmlearn.hmm import GaussianHMM
 
 logging.getLogger("hmmlearn").setLevel(logging.ERROR)
 

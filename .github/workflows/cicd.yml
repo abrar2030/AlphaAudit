@@ -1,0 +1,254 @@
+name: cicd
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      run:
+        description: What to run
+        type: choice
+        options: [ci, study]
+        default: ci
+      refresh:
+        description: Study only. Download fresh prices first
+        type: boolean
+        default: false
+      power_seeds:
+        description: Study only. Trials per signal strength (0 to skip)
+        default: "20"
+      histories:
+        description: Study only. Alternate histories to simulate (0 to skip)
+        default: "0"
+
+concurrency:
+  group: cicd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  lint:
+    name: lint and types
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run == 'ci' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: infrastructure/requirements*.txt
+      - run: pip install -r infrastructure/requirements-dev.txt
+      - run: pip install -e . --no-deps
+      - name: ruff
+        run: ruff check . --output-format=github
+      - name: format
+        if: ${{ !cancelled() }}
+        run: ruff format --check --diff .
+      - name: mypy
+        if: ${{ !cancelled() }}
+        run: mypy
+      - name: shellcheck
+        if: ${{ !cancelled() }}
+        run: shellcheck -x scripts/*.sh
+
+  test:
+    name: tests
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run == 'ci' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: infrastructure/requirements*.txt
+      - run: pip install -r infrastructure/requirements-dev.txt
+      - run: pip install -e . --no-deps
+      - name: tests with coverage
+        run: pytest -q --cov=alphaaudit --cov-report=xml --cov-report=term-missing
+      - name: command line smoke test
+        run: |
+          alphaaudit --help
+          python -m alphaaudit --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          retention-days: 14
+
+  build:
+    name: build package
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run == 'ci' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: infrastructure/requirements*.txt
+      - run: pip install build==1.6.1 twine==7.0.0
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: wheel contents
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          for needed in ("alphaaudit/configs/study.toml", "alphaaudit/py.typed"):
+              assert needed in names, needed
+          assert not any(n.startswith("tests") for n in names), "tests were packaged"
+          PY
+      - name: install the wheel in a clean environment
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install -r infrastructure/requirements.txt dist/*.whl
+          cd /tmp
+          /tmp/clean/bin/alphaaudit --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 14
+
+  docker:
+    name: docker image
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run == 'ci' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f infrastructure/Dockerfile -t alphaaudit:ci .
+      - run: docker run --rm alphaaudit:ci --help
+
+  codeql:
+    name: codeql
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run == 'ci' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: python
+      - uses: github/codeql-action/analyze@v3
+
+  audit:
+    name: dependency audit
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run == 'ci') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit -r infrastructure/requirements.txt --strict
+
+  gate:
+    name: ci passed
+    if: always()
+    needs: [lint, test, build, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: require every job to succeed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test "${{ contains(needs.*.result, 'failure') }}" = "false"
+          test "${{ contains(needs.*.result, 'cancelled') }}" = "false"
+
+  study:
+    name: study
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run == 'study' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: infrastructure/requirements*.txt
+      - run: pip install -r infrastructure/requirements.txt && pip install -e . --no-deps
+      - uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+      - name: run the study
+        run: |
+          args=()
+          if [ "${{ inputs.refresh }}" = "true" ]; then args+=(--refresh); fi
+          if [ "${{ inputs.power_seeds }}" = "0" ]; then
+            args+=(--skip-power)
+          else
+            args+=(--seeds "${{ inputs.power_seeds }}")
+          fi
+          if [ "${{ inputs.histories }}" = "0" ]; then
+            args+=(--skip-histories)
+          else
+            args+=(--histories "${{ inputs.histories }}")
+          fi
+          bash scripts/full_study.sh "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-results
+          path: results/
+          retention-days: 30
+
+  release:
+    name: release
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.gate.result == 'success' }}
+    needs: [gate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: tag must match the package version
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} does not match version $version"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+
+  pypi:
+    name: publish to pypi
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success' && vars.PUBLISH_TO_PYPI == 'true' }}
+    needs: [release]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

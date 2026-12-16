@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download newer prices and score the months that arrived after the freeze.
 #
-# Usage: scripts/update_holdout.sh [--end YYYY-MM-DD] [--freeze]
+# Usage: bash scripts/update_holdout.sh [--end YYYY-MM-DD] [--freeze]
 #
 #   --end DATE  exclusive end date of the download (default: today)
 #   --freeze    create the freeze record first if none exists yet

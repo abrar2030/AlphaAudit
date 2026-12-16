@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Create a virtual environment and install AlphaAudit into it.
 #
-# Usage: scripts/setup.sh [--dev] [--venv PATH]
+# Usage: bash scripts/setup.sh [--dev] [--venv PATH]
 #
 #   --dev        also install the development tools (ruff, mypy, pytest, build)
 #   --venv PATH  where to create the environment (default: .venv)

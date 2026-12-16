@@ -25,12 +25,11 @@ def test_scripts_exist():
 
 @posix
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda s: s.name)
-def test_script_is_strict_and_executable(script):
+def test_script_is_strict(script):
     text = script.read_text(encoding="utf-8")
     assert text.startswith("#!/usr/bin/env bash\n")
     if not script.name.startswith("_"):
         assert "set -euo pipefail" in text
-        assert os.access(script, os.X_OK), "run chmod +x"
 
 
 @posix

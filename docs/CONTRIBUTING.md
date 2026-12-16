@@ -1,12 +1,12 @@
 # Contributing
 
-| Step   | How                                                                                                                                   |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Set up | `make -f infrastructure/Makefile install`, then `pre-commit install -c infrastructure/pre-commit-config.yaml`                         |
-| Branch | Work on a branch and open a pull request against `main`                                                                               |
-| Check  | `scripts/check.sh --build` (or `make -f infrastructure/Makefile check`) must pass; CI runs the same checks on three operating systems |
-| Tests  | Add a test for every behaviour you add or fix                                                                                         |
-| Docs   | README tables are checked by `tests/test_docs.py`; update them when a command, setting or strategy changes                            |
+| Step   | How                                                                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Set up | `make -f infrastructure/Makefile install`, then `pre-commit install -c infrastructure/pre-commit-config.yaml`                              |
+| Branch | Work on a branch and open a pull request against `main`                                                                                    |
+| Check  | `bash scripts/check.sh --build` (or `make -f infrastructure/Makefile check`) must pass; CI runs the same checks on three operating systems |
+| Tests  | Add a test for every behaviour you add or fix                                                                                              |
+| Docs   | README tables are checked by `tests/test_docs.py`; update them when a command, setting or strategy changes                                 |
 
 ## Changing the method
 

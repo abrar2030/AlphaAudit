@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rerun the study into a temporary folder and compare it with results/.
 #
-# Usage: scripts/verify_results.sh [--tolerance X]
+# Usage: bash scripts/verify_results.sh [--tolerance X]
 #
 #   --tolerance X  relative tolerance for numbers (default 1e-6)
 #

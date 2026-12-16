@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the same quality gates as continuous integration.
 #
-# Usage: scripts/check.sh [--fast] [--build]
+# Usage: bash scripts/check.sh [--fast] [--build]
 #
 #   --fast   skip coverage and stop at the first failing test
 #   --build  also build the package and check its metadata

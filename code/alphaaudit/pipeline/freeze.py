@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+
 from alphaaudit.audit.engine import constant_mix
 from alphaaudit.core import backtest
 from alphaaudit.core.config import PACKAGE_DIR, Settings
